@@ -75,7 +75,8 @@ const toneOf = (n: number) =>
  * Net worth as a trading app draws it: the figure, its change over the chosen
  * range, a tall chart with a real y-axis, range tabs, and a `line · split`
  * toggle — line is the total coloured by the range's direction, split stacks
- * investments under savings (HISA + cash). Drag or hover and the figure follows
+ * investments under savings (HISA + cash), with the other assets hatched
+ * on top. Drag or hover and the figure follows
  * the day under the cursor; it parks where a finger lifts, and a tap on the date
  * sends it home. Under it: each layer's figure and move, then the investments'
  * put in · worth · P&L from the last import.
@@ -84,11 +85,18 @@ export function NetWorthChart({
   series,
   portfolio,
   debtLabel,
+  otherLabel,
+  otherTyped,
 }: {
   series: SplitPoint[];
   portfolio: Portfolio | null;
   /** What to call the debts line: the one debt's name, or "debts" for several. */
   debtLabel: string;
+  /** What to call the other assets: the one asset's name, or "other assets". */
+  otherLabel: string;
+  /** The day each other asset's balance was last typed, newest first — read
+   *  against the scrubbed day for the legend's `as of`. */
+  otherTyped: string[];
 }) {
   const stored = useStoredMode();
   const [picked, setPicked] = useState<ChartMode | null>(null);
@@ -106,6 +114,9 @@ export function NetWorthChart({
   // meaningful with no debt in the range: a debt can leave the start near or
   // below zero, where any move reads as hundreds of percent.
   const owes = pts.some((p) => p.debtCents > 0);
+  const holds = pts.some((p) => p.otherCents > 0);
+  // the newest other-asset balance typed on or before the day under the cursor
+  const otherAsOf = otherTyped.find((d) => d <= cur.date) ?? null;
   const delta = cur.netCents - first.netCents;
   const pct =
     !owes && first.netCents > 0 ? (delta / first.netCents) * 100 : null;
@@ -243,13 +254,22 @@ export function NetWorthChart({
                 <span className="text-muted">{word}</span>
               )}
             </p>
-            {owes && (
+            {(owes || holds) && (
+              // the sum out loud: what can be touched + other assets − debts
               <p className="mt-0.5 text-xs tabular-nums">
                 <span className="text-muted">assets</span>{" "}
-                {aud(cur.totalCents / 100)}{" "}
-                <span className="whitespace-nowrap text-muted">
-                  · {debtLabel} −{aud(cur.debtCents / 100)}
-                </span>
+                {aud((cur.totalCents - cur.otherCents) / 100)}{" "}
+                {holds && (
+                  <span className="whitespace-nowrap">
+                    <span className="text-muted">· {otherLabel}</span> +
+                    {aud(cur.otherCents / 100)}
+                  </span>
+                )}{" "}
+                {owes && (
+                  <span className="whitespace-nowrap text-muted">
+                    · {debtLabel} −{aud(cur.debtCents / 100)}
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -295,6 +315,24 @@ export function NetWorthChart({
                   />
                   <stop offset="1" stopColor="currentColor" stopOpacity={0} />
                 </linearGradient>
+                {/* hatched = owned but not touchable */}
+                <pattern
+                  id="nw-hatch"
+                  width={5}
+                  height={5}
+                  patternUnits="userSpaceOnUse"
+                  patternTransform="rotate(45)"
+                >
+                  <rect width={5} height={5} className="fill-other/10" />
+                  <line
+                    x1={0}
+                    y1={0}
+                    x2={0}
+                    y2={5}
+                    className="stroke-other/45"
+                    strokeWidth={1.6}
+                  />
+                </pattern>
               </defs>
               {g.ticks.map((tk) => (
                 <g key={tk.y}>
@@ -358,6 +396,14 @@ export function NetWorthChart({
                     className="fill-savings/30 stroke-savings"
                     strokeWidth={1.25}
                   />
+                  {holds && (
+                    <path
+                      d={g.other}
+                      fill="url(#nw-hatch)"
+                      className="stroke-other"
+                      strokeWidth={1.25}
+                    />
+                  )}
                   <path
                     d={g.assets}
                     fill="none"
@@ -401,7 +447,9 @@ export function NetWorthChart({
 
       <div
         className={`grid border-b border-hairline sm:divide-x sm:divide-hairline ${
-          owes ? "sm:grid-cols-3" : "sm:grid-cols-2"
+          ["sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-4"][
+            Number(owes) + Number(holds)
+          ]
         }`}
       >
         {layer(
@@ -417,6 +465,14 @@ export function NetWorthChart({
           first.savingsCents,
           `HISA ${aud(cur.hisaCents / 100)} · cash ${aud(cur.cashCents / 100)}`,
         )}
+        {holds &&
+          layer(
+            otherLabel,
+            "border border-other bg-[repeating-linear-gradient(135deg,var(--color-other)_0_2px,transparent_2px_4px)]",
+            cur.otherCents,
+            first.otherCents,
+            otherAsOf ? `as of ${chartDay(otherAsOf)}` : "not typed yet",
+          )}
         {/* negated, so a debt going down reads as a green move */}
         {owes && layer(debtLabel, "bg-muted", -cur.debtCents, -first.debtCents)}
       </div>

@@ -23,15 +23,17 @@ const pt = (
   invested: number,
   savings: number,
   debt = 0,
+  other = 0,
 ): SplitPoint => ({
   date,
   investedCents: invested,
   hisaCents: savings,
   cashCents: 0,
   savingsCents: savings,
-  totalCents: invested + savings,
+  otherCents: other,
+  totalCents: invested + savings + other,
   debtCents: debt,
-  netCents: invested + savings - debt,
+  netCents: invested + savings + other - debt,
 });
 
 describe("buildSplitSeries", () => {
@@ -58,6 +60,7 @@ describe("buildSplitSeries", () => {
       hisaCents: 90000,
       cashCents: 10000,
       savingsCents: 100000,
+      otherCents: 0,
       totalCents: 100000,
       debtCents: 0,
       netCents: 100000,
@@ -82,6 +85,34 @@ describe("buildSplitSeries", () => {
     expect(s.map((p) => p.netCents)).toEqual([100000, 60000, 60000]);
     expect(s[2].debtCents).toBe(40000);
     expect(s[2].totalCents).toBe(100000);
+  });
+
+  it("counts other assets from their first typed balance, before the debts", () => {
+    const s = buildSplitSeries(
+      cfg({
+        entries: [{ date: "2026-11-01", cash: 0, hisa: 1000, rate: null }],
+        assets: [
+          {
+            name: "fund a",
+            balances: [
+              { date: "2026-11-02", balanceCents: 50000 },
+              { date: "2026-11-03", balanceCents: 55000 },
+            ],
+          },
+        ],
+        debts: [
+          {
+            name: "loan a",
+            balances: [{ date: "2026-11-01", balanceCents: 40000 }],
+          },
+        ],
+      }),
+      "2026-11-03",
+    );
+    expect(s.map((p) => p.otherCents)).toEqual([0, 50000, 55000]);
+    expect(s.map((p) => p.totalCents)).toEqual([100000, 150000, 155000]);
+    expect(s.map((p) => p.netCents)).toEqual([60000, 110000, 115000]);
+    expect(s[2].savingsCents).toBe(100000);
   });
 
   it("is empty with no data, or data only after today", () => {
@@ -179,6 +210,22 @@ describe("chartGeometry", () => {
     const zero = split.ticks.find((t) => t.label === "$0")!;
     expect(split.points[1].y).toBeGreaterThan(zero.y);
     expect(split.assets.startsWith("M0,")).toBe(true);
+  });
+
+  it("stacks the other assets' band on top of savings, up to the assets line", () => {
+    const holding = [
+      pt("2026-11-01", 1000000, 1000000, 0, 500000),
+      pt("2026-11-02", 1000000, 1000000, 0, 500000),
+    ];
+    const g = chartGeometry(holding, "split", 340, 200, 40);
+    expect(g.other.endsWith("Z")).toBe(true);
+    // the band's top edge IS the assets line; its floor is the savings' top
+    expect(g.other.startsWith(g.assets)).toBe(true);
+    const savingsTop = g.savings.slice(0, g.savings.indexOf("L", 1));
+    expect(g.other).toContain(`L${savingsTop.slice(1)}`);
+    // the axis reaches the whole stack, not just what can be touched
+    const top = Number(g.assets.split(",")[1].split("L")[0]);
+    expect(top).toBeLessThan(Number(savingsTop.split(",")[1]));
   });
 
   it("gives evenly spaced gridlines inside the plot", () => {

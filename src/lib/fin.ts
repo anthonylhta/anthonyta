@@ -80,6 +80,9 @@ export interface FinConfig {
   /** What is owed — sorted by name, unique
    *  case-insensitively. Optional: envelopes before the debts section have none. */
   debts?: DebtEntry[];
+  /** What is owned beyond the ledger — sorted by name, unique
+   *  case-insensitively. Optional: envelopes before the section have none. */
+  assets?: AssetEntry[];
   /** Expected recurring debits (the premium, the subscriptions) — sorted by name,
    *  unique case-insensitively. Optional for the same reason `income` is. */
   debits?: DebitEntry[];
@@ -242,6 +245,7 @@ export function isFinConfig(x: unknown): x is FinConfig {
     (x.debits === undefined || isDebits(x.debits)) &&
     (x.usualPay === undefined || isUsualPay(x.usualPay)) &&
     (x.debts === undefined || isDebts(x.debts)) &&
+    (x.assets === undefined || isAssets(x.assets)) &&
     (x.burnWeeklyCents === undefined || isPosInt(x.burnWeeklyCents)) &&
     (x.portfolio === null || isPortfolioSnapshot(x.portfolio))
   );
@@ -932,10 +936,11 @@ function isDebtPlan(x: unknown): x is DebtPlan {
   );
 }
 
-/** A debts list: trimmed 1–60 char names, strictly ascending by lower-cased name
- *  (sort + case-insensitive uniqueness), each with 1–400 ascending real-day
- *  balances in whole cents and an optional valid plan. */
-function isDebts(x: unknown): x is DebtEntry[] {
+/** A list of named, dated balances: trimmed 1–60 char names, strictly ascending
+ *  by lower-cased name (sort + case-insensitive uniqueness), each with 1–400
+ *  ascending real-day balances in whole cents. A plan is valid only where
+ *  `plans` allows one, and checked by `isDebtPlan`. */
+function isBalanceRows(x: unknown, plans: boolean): boolean {
   if (!Array.isArray(x) || x.length > DEBTS_MAX) return false;
   let prev = "";
   for (const e of x) {
@@ -954,9 +959,19 @@ function isDebts(x: unknown): x is DebtEntry[] {
       if (!(b.date > day)) return false;
       day = b.date;
     }
-    if (e.plan !== undefined && !isDebtPlan(e.plan)) return false;
+    if (e.plan !== undefined && !(plans && isDebtPlan(e.plan))) return false;
   }
   return true;
+}
+
+/** A debts list: balance rows, each with an optional valid plan. */
+function isDebts(x: unknown): x is DebtEntry[] {
+  return isBalanceRows(x, true);
+}
+
+/** An other-assets list: balance rows with no plan (nothing steps them). */
+function isAssets(x: unknown): x is AssetEntry[] {
+  return isBalanceRows(x, false);
 }
 
 /**
@@ -1003,13 +1018,33 @@ export function upsertDebt(
   balanceCents: number,
   plan?: DebtPlan | null,
 ): FinConfig {
+  const { list, old, row, place } = withBalance(
+    cfg.debts ?? [],
+    name,
+    date,
+    balanceCents,
+  );
+  const next: DebtEntry = { ...row };
+  const nextPlan = plan === undefined ? old?.plan : (plan ?? undefined);
+  if (nextPlan) next.plan = nextPlan;
+  return { ...cfg, debts: place(list, next) };
+}
+
+/** The shared half of the two upserts: the row named `name` (case-insensitively)
+ *  with `{ date, balanceCents }` merged into its history (same-day replace), the
+ *  old row if there was one, and a `place` that puts a row back in name order. */
+function withBalance<T extends { name: string; balances: DebtBalance[] }>(
+  list: T[],
+  name: string,
+  date: string,
+  balanceCents: number,
+) {
   const trimmed = name.trim();
   const key = trimmed.toLowerCase();
-  const list = cfg.debts ?? [];
   const old = list.find((d) => d.name.toLowerCase() === key);
   const kept = (old?.balances ?? []).filter((b) => b.date !== date);
   const at = insertAt(kept, date);
-  const row: DebtEntry = {
+  const row = {
     name: old?.name ?? trimmed,
     balances: [
       ...kept.slice(0, at),
@@ -1017,12 +1052,13 @@ export function upsertDebt(
       ...kept.slice(at),
     ].slice(-DEBT_BALANCES_MAX),
   };
-  const nextPlan = plan === undefined ? old?.plan : (plan ?? undefined);
-  if (nextPlan) row.plan = nextPlan;
-  const rest = list.filter((d) => d.name.toLowerCase() !== key);
-  const i = rest.findIndex((d) => d.name.toLowerCase() > key);
-  const pos = i < 0 ? rest.length : i;
-  return { ...cfg, debts: [...rest.slice(0, pos), row, ...rest.slice(pos)] };
+  const place = (rows: T[], r: T): T[] => {
+    const rest = rows.filter((d) => d.name.toLowerCase() !== key);
+    const i = rest.findIndex((d) => d.name.toLowerCase() > key);
+    const pos = i < 0 ? rest.length : i;
+    return [...rest.slice(0, pos), r, ...rest.slice(pos)];
+  };
+  return { list, old, row, place };
 }
 
 /** A new config without the debt named `name` (case-insensitively). */
@@ -1031,5 +1067,50 @@ export function removeDebt(cfg: FinConfig, name: string): FinConfig {
   return {
     ...cfg,
     debts: (cfg.debts ?? []).filter((d) => d.name.toLowerCase() !== key),
+  };
+}
+
+/** One other asset — typed balances only, re-read from its statement. */
+export interface AssetEntry {
+  name: string;
+  balances: DebtBalance[];
+}
+
+/** What an asset stands at on `date`, in cents: the newest typed balance on or
+ *  before it; 0 before its first (it isn't counted yet). */
+export function assetBalanceAt(asset: AssetEntry, date: string): number {
+  return debtBalanceAt(asset, date);
+}
+
+/** Every other asset on `date`, in cents. */
+export function assetsAt(cfg: FinConfig, date: string): number {
+  let sum = 0;
+  for (const a of cfg.assets ?? []) sum += assetBalanceAt(a, date);
+  return sum;
+}
+
+/** A new config with the asset named `name` at `balanceCents` on `date` — the
+ *  same merge `upsertDebt` does, without a plan. Never mutates the input. */
+export function upsertAsset(
+  cfg: FinConfig,
+  name: string,
+  date: string,
+  balanceCents: number,
+): FinConfig {
+  const { list, row, place } = withBalance(
+    cfg.assets ?? [],
+    name,
+    date,
+    balanceCents,
+  );
+  return { ...cfg, assets: place(list, row) };
+}
+
+/** A new config without the asset named `name` (case-insensitively). */
+export function removeAsset(cfg: FinConfig, name: string): FinConfig {
+  const key = name.trim().toLowerCase();
+  return {
+    ...cfg,
+    assets: (cfg.assets ?? []).filter((a) => a.name.toLowerCase() !== key),
   };
 }

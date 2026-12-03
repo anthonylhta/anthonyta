@@ -16,6 +16,7 @@
   /* the /portfolio chart's split layers — finance only, like up/down */
   --color-invested: #c9b98f;
   --color-savings: #6f8a6b;
+  --color-other: #8a93a8; /* other assets — cool slate, drawn hatched: owned, not touchable */
 
   /* essence canon (aperture) — used ONLY in the band's swatch + rank text (ADR 0002: amber stays THE accent) */
   --color-jade-green: #6fbf8f;

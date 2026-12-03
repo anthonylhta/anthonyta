@@ -14,15 +14,18 @@ import {
   investedAt,
   latestEntry,
   removeDebit,
+  removeAsset,
   removeDebt,
   payThisWeek,
   removeIncome,
   setUsualPay,
   sydneyToday,
+  upsertAsset,
   upsertDebit,
   upsertDebt,
   upsertEntry,
   upsertIncome,
+  type AssetEntry,
   type DebitEntry,
   type DebtEntry,
   type DebtPlan,
@@ -104,6 +107,10 @@ export function FinPanel({ offline }: { offline: boolean }) {
   const [editingDebt, setEditingDebt] = useState<DebtEntry | "new" | null>(
     null,
   );
+  // The other-asset form: an asset being edited, a new one, or closed.
+  const [editingAsset, setEditingAsset] = useState<AssetEntry | "new" | null>(
+    null,
+  );
 
   // Render-phase adjustment (not an effect): reset the per-unlock state on the
   // lock/unlock edge, per the lint-blessed reset pattern. The ledger itself
@@ -117,6 +124,7 @@ export function FinPanel({ offline }: { offline: boolean }) {
     setEditingDebit(null);
     setDebitErr(false);
     setEditingDebt(null);
+    setEditingAsset(null);
   }
 
   // Upsert today's cash row.
@@ -192,6 +200,30 @@ export function FinPanel({ offline }: { offline: boolean }) {
 
   async function deleteDebt(name: string): Promise<boolean> {
     return saveConfig((base) => removeDebt(base, name));
+  }
+
+  // Seal an other asset's balance as of a day; a rename drops the old row first,
+  // as a debt's does.
+  async function saveAsset(
+    fields: { name: string; date: string; balanceCents: number },
+    from: string | null,
+  ): Promise<boolean> {
+    const ok = await saveConfig((base) => {
+      const renamed =
+        from !== null && from.toLowerCase() !== fields.name.toLowerCase();
+      return upsertAsset(
+        renamed ? removeAsset(base, from) : base,
+        fields.name,
+        fields.date,
+        fields.balanceCents,
+      );
+    });
+    if (ok) setEditingAsset(null);
+    return ok;
+  }
+
+  async function deleteAsset(name: string): Promise<boolean> {
+    return saveConfig((base) => removeAsset(base, name));
   }
 
   async function deleteDebit(name: string) {
@@ -286,6 +318,11 @@ export function FinPanel({ offline }: { offline: boolean }) {
   const debits = cfg.debits ?? [];
   const debts = cfg.debts ?? [];
   const debtLabel = debts.length === 1 ? debts[0].name : "debts";
+  const assets = cfg.assets ?? [];
+  const otherLabel = assets.length === 1 ? assets[0].name : "other assets";
+  const otherTyped = [
+    ...new Set(assets.flatMap((a) => a.balances.map((b) => b.date))),
+  ].sort((a, b) => (a < b ? 1 : -1));
   // The WHOLE history; the chart slices its own ranges from it.
   const series = buildSplitSeries(cfg, today);
 
@@ -296,6 +333,8 @@ export function FinPanel({ offline }: { offline: boolean }) {
           series={series}
           portfolio={cfg.portfolio}
           debtLabel={debtLabel}
+          otherLabel={otherLabel}
+          otherTyped={otherTyped}
         />
       ) : (
         <NetWorthHeader
@@ -434,6 +473,80 @@ export function FinPanel({ offline }: { offline: boolean }) {
               read between two cash re-reads, so a late edit evens out · a typed
               pay replaces the usual for its week
             </p>
+          </div>
+        )}
+      </div>
+
+      {/* What is owned beyond the ledger. Each balance is typed as of a day
+          from its statement; a past day fills the history in, so the net
+          worth doesn't jump on the day a row is added. */}
+      <div className="border-t border-hairline px-4 py-4">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[11px] uppercase tracking-[0.2em] text-muted">
+            other assets
+          </p>
+          {editingAsset === null && (
+            <button
+              type="button"
+              onClick={() => setEditingAsset("new")}
+              className="text-xs text-muted transition-colors hover:text-amber"
+            >
+              add
+            </button>
+          )}
+        </div>
+        {editingAsset !== null ? (
+          <DebtEditor
+            asset
+            initial={editingAsset === "new" ? null : editingAsset}
+            taken={assets
+              .filter((a) => editingAsset === "new" || a !== editingAsset)
+              .map((a) => a.name.toLowerCase())}
+            today={today}
+            onSave={(fields) =>
+              saveAsset(
+                fields,
+                editingAsset === "new" ? null : editingAsset.name,
+              )
+            }
+            onCancel={() => setEditingAsset(null)}
+          />
+        ) : assets.length === 0 ? (
+          <p className="text-xs text-muted">nothing else owned</p>
+        ) : (
+          <div className="space-y-2.5 text-sm">
+            {assets.map((a) => {
+              const typed = a.balances[a.balances.length - 1];
+              return (
+                <div key={a.name}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 break-words text-fg/90">
+                      {a.name}
+                    </span>
+                    <span className="flex shrink-0 items-baseline gap-3">
+                      <span className="tabular-nums text-fg/90">
+                        {aud(debtBalanceAt(a, today) / 100)}
+                      </span>
+                      <span className="flex gap-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setEditingAsset(a)}
+                          className="text-muted transition-colors hover:text-amber"
+                        >
+                          edit
+                        </button>
+                        <DeleteIncomeButton
+                          onConfirm={() => void deleteAsset(a.name)}
+                        />
+                      </span>
+                    </span>
+                  </div>
+                  <p className="text-[11px] tabular-nums text-muted">
+                    {`as of ${incomeDay(typed.date)} · ${a.balances.length} balance${a.balances.length === 1 ? "" : "s"} since ${incomeDay(a.balances[0].date)}`}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -976,15 +1089,18 @@ function DeleteIncomeButton({ onConfirm }: { onConfirm: () => void }) {
  * silently replacing it.
  */
 /** A debt: its name, the balance as of a day (from the lender's statement),
- *  and an optional plan that takes a fixed amount off every N days. */
+ *  and an optional plan that takes a fixed amount off every N days. With
+ *  `asset`, an other asset instead: the same name · balance · day, no plan. */
 function DebtEditor({
+  asset = false,
   initial,
   taken,
   today,
   onSave,
   onCancel,
 }: {
-  initial: DebtEntry | null;
+  asset?: boolean;
+  initial: DebtEntry | AssetEntry | null;
   taken: string[];
   today: string;
   onSave: (fields: {
@@ -1000,13 +1116,14 @@ function DebtEditor({
     initial ? String(debtBalanceAt(initial, today) / 100) : "",
   );
   const [dateInput, setDateInput] = useState(today);
+  const plan0 = initial && "plan" in initial ? initial.plan : undefined;
   const [planAmount, setPlanAmount] = useState(
-    initial?.plan ? String(initial.plan.amountCents / 100) : "",
+    plan0 ? String(plan0.amountCents / 100) : "",
   );
   const [planEvery, setPlanEvery] = useState(
-    initial?.plan ? String(initial.plan.everyDays) : "14",
+    plan0 ? String(plan0.everyDays) : "14",
   );
-  const [planNext, setPlanNext] = useState(initial?.plan?.next ?? today);
+  const [planNext, setPlanNext] = useState(plan0?.next ?? today);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(false);
 
@@ -1015,7 +1132,7 @@ function DebtEditor({
   const amountNum = Number(planAmount);
   const everyNum = Number(planEvery);
   const day = /^\d{4}-\d{2}-\d{2}$/;
-  const hasPlan = planAmount.trim() !== "";
+  const hasPlan = !asset && planAmount.trim() !== "";
   const planValid =
     !hasPlan ||
     (Number.isFinite(amountNum) &&
@@ -1077,7 +1194,7 @@ function DebtEditor({
         />,
       )}
       {row(
-        "owed",
+        asset ? "worth" : "owed",
         <input
           value={balanceInput}
           disabled={saving}
@@ -1098,19 +1215,28 @@ function DebtEditor({
           className={`${input} w-36 text-right`}
         />,
       )}
-      <p className="pt-1 text-[11px] text-muted">
-        plan — optional; leave the amount blank if there is none
-      </p>
-      {row(
-        "repayment",
-        <input
-          value={planAmount}
-          disabled={saving}
-          inputMode="decimal"
-          onChange={(e) => setPlanAmount(e.target.value)}
-          placeholder="none"
-          className={`${input} w-36 text-right`}
-        />,
+      {asset ? (
+        <p className="pt-1 text-[11px] text-muted">
+          a past day adds to the history — type older balances from the
+          statement so the net worth doesn&apos;t jump today
+        </p>
+      ) : (
+        <>
+          <p className="pt-1 text-[11px] text-muted">
+            plan — optional; leave the amount blank if there is none
+          </p>
+          {row(
+            "repayment",
+            <input
+              value={planAmount}
+              disabled={saving}
+              inputMode="decimal"
+              onChange={(e) => setPlanAmount(e.target.value)}
+              placeholder="none"
+              className={`${input} w-36 text-right`}
+            />,
+          )}
+        </>
       )}
       {hasPlan &&
         row(

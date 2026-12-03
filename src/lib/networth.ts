@@ -1,4 +1,4 @@
-import { cashAt, debtsAt, investedAt, type FinConfig } from "./fin";
+import { assetsAt, cashAt, debtsAt, investedAt, type FinConfig } from "./fin";
 
 /**
  * The /portfolio net-worth chart, as pure functions: the per-day series split
@@ -7,15 +7,18 @@ import { cashAt, debtsAt, investedAt, type FinConfig } from "./fin";
  */
 
 /** One day of net worth, split: investments (market value) and savings (cash +
- *  HISA, kept apart only for the stats line under the chart) make the assets;
- *  debts come off them to give the net. Cents throughout. */
+ *  HISA, kept apart only for the stats line under the chart) are what can be
+ *  touched; the other assets sit on top of them to make the assets;
+ *  debts come off those to give the net. Cents throughout. */
 export interface SplitPoint {
   date: string;
   investedCents: number;
   hisaCents: number;
   cashCents: number;
   savingsCents: number;
-  /** Assets: investments + savings. */
+  /** Other assets — owned, not touchable. */
+  otherCents: number;
+  /** Assets: investments + savings + other. */
   totalCents: number;
   debtCents: number;
   /** What is really yours: assets − debts. */
@@ -44,13 +47,15 @@ export function buildSplitSeries(cfg: FinConfig, today: string): SplitPoint[] {
     const hisaCents = Math.round((c?.hisa ?? 0) * 100);
     const investedCents = investedAt(cfg, d);
     const debtCents = debtsAt(cfg, d);
-    const totalCents = investedCents + cashCents + hisaCents;
+    const otherCents = assetsAt(cfg, d);
+    const totalCents = investedCents + cashCents + hisaCents + otherCents;
     out.push({
       date: d,
       investedCents,
       hisaCents,
       cashCents,
       savingsCents: cashCents + hisaCents,
+      otherCents,
       totalCents,
       debtCents,
       netCents: totalCents - debtCents,
@@ -105,9 +110,11 @@ export interface ChartGeometry {
   line: string;
   /** The area under the line (line mode) — closed to the plot's floor. */
   area: string;
-  /** Split mode: the investments band and the savings band stacked on it. */
+  /** Split mode: the investments band, the savings band stacked on it, and the
+   *  other assets' band on top of both. */
   invested: string;
   savings: string;
+  other: string;
   /** The assets' polyline — the top of the split stack. */
   assets: string;
   /** The y of the range's first net — the dashed "where you started" line. */
@@ -174,13 +181,13 @@ export function chartGeometry(
     ticks.push({ y: r(y(g)), label: compactAud(g) });
 
   const line = n ? trace((p) => p.netCents) : "";
+  const touch = (p: SplitPoint) => p.totalCents - p.otherCents;
   return {
     line,
     area: n ? `${line}L${r(x(n - 1))},${floor}L${r(x(0))},${floor}Z` : "",
     invested: n ? `${trace((p) => p.investedCents)}${back(() => 0)}Z` : "",
-    savings: n
-      ? `${trace((p) => p.totalCents)}${back((p) => p.investedCents)}Z`
-      : "",
+    savings: n ? `${trace(touch)}${back((p) => p.investedCents)}Z` : "",
+    other: n ? `${trace((p) => p.totalCents)}${back(touch)}Z` : "",
     assets: n ? trace((p) => p.totalCents) : "",
     baseY: n ? r(y(pts[0].netCents)) : floor,
     ticks,
