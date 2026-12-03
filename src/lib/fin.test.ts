@@ -9,6 +9,10 @@ import {
   debitDays,
   debtBalanceAt,
   debtsAt,
+  assetsAt,
+  assetBalanceAt,
+  upsertAsset,
+  removeAsset,
   debitDueDay,
   debitLogKey,
   debitNextDay,
@@ -43,6 +47,7 @@ import {
   upsertInvested,
   upsertIndexDay,
   type DebitEntry,
+  type AssetEntry,
   type DebtEntry,
   type FinConfig,
   type NetWorthPoint,
@@ -1318,6 +1323,60 @@ describe("debts", () => {
         cfg2({
           debts: [
             { ...held, balances: [{ date: "2026-02-30", balanceCents: 1 }] },
+          ],
+        }),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("other assets", () => {
+  const fund: AssetEntry = {
+    name: "fund a",
+    balances: [
+      { date: "2026-07-01", balanceCents: 1500000 },
+      { date: "2026-08-01", balanceCents: 1545000 },
+    ],
+  };
+
+  it("reads 0 before the first balance, then the newest typed one", () => {
+    expect(assetBalanceAt(fund, "2026-06-30")).toBe(0);
+    expect(assetBalanceAt(fund, "2026-07-15")).toBe(1500000);
+    expect(assetBalanceAt(fund, "2026-12-01")).toBe(1545000);
+    expect(assetsAt(cfg2({ assets: [fund] }), "2026-08-01")).toBe(1545000);
+    expect(assetsAt(cfg2(), "2026-08-01")).toBe(0);
+  });
+
+  it("upserts by name: a past day backfills the history in order", () => {
+    let c = upsertAsset(cfg2(), "fund a", "2026-08-01", 1545000);
+    c = upsertAsset(c, "Fund A", "2026-07-01", 1500000);
+    c = upsertAsset(c, "fund a", "2026-08-01", 1550000); // same-day replace
+    expect(c.assets).toEqual([
+      {
+        name: "fund a",
+        balances: [
+          { date: "2026-07-01", balanceCents: 1500000 },
+          { date: "2026-08-01", balanceCents: 1550000 },
+        ],
+      },
+    ]);
+    expect(isFinConfig(c)).toBe(true);
+    expect(removeAsset(c, "FUND A").assets).toEqual([]);
+  });
+
+  it("validates the envelope field — and refuses a plan on an asset", () => {
+    expect(isFinConfig(cfg2({ assets: [fund] }))).toBe(true);
+    expect(isFinConfig(cfg2({ assets: [{ ...fund, balances: [] }] }))).toBe(
+      false,
+    );
+    expect(
+      isFinConfig(
+        cfg2({
+          assets: [
+            {
+              ...fund,
+              plan: { amountCents: 1, everyDays: 7, next: "2026-08-01" },
+            } as AssetEntry,
           ],
         }),
       ),
