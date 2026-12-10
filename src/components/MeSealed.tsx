@@ -48,6 +48,7 @@ export function MeSealed({
   quote,
   glance,
   today,
+  variant = "block",
 }: {
   offline: boolean;
   /** The public name — the same one the lobby carries. */
@@ -61,6 +62,9 @@ export function MeSealed({
   /** The Sydney calendar day, anchored once on the server so the age and the
    *  quote can never disagree about which day it is. */
   today: string;
+  /** `block` heads the home page; `title` is the same block set as the village's
+   *  title card — centred over the scene, the name in the pixel face. */
+  variant?: "block" | "title";
 }) {
   const { status, openItem } = useVault(offline);
   const totals = useFinTotals(offline);
@@ -110,6 +114,72 @@ export function MeSealed({
   meta.push("sydney");
   if (rankWord) meta.push(rankWord);
 
+  // what it all adds up to, and the way inward. The figure is the fin envelope's,
+  // decrypted here; the doors beside it are the only routes from this block into
+  // the full reading.
+  const door = "text-muted transition-colors hover:text-amber";
+  const worth = !offline && (
+    <>
+      {totals ? (
+        <span className="tabular-nums text-fg">{audCompact(totals.total)}</span>
+      ) : (
+        <span className="tabular-nums text-muted/40">{WORTH_DOTS}</span>
+      )}
+      <span className="text-muted/40">·</span>
+    </>
+  );
+  const doors = (
+    <>
+      <Link href="/aperture" className={door}>
+        aperture →
+      </Link>
+      <span className="text-muted/40">·</span>
+      <Link href="/gu" className={door}>
+        gu →
+      </Link>
+    </>
+  );
+
+  // the breakthrough flourish — silent on every load but the first after a rank
+  // or a stage moved (roadmap 70a). The one place the essence palette is still
+  // allowed on this block, and only for a moment.
+  const flourish = glance && (
+    <BreakthroughMoment rank={glance.rank} stage={glance.stage} />
+  );
+
+  if (variant === "title") {
+    // One line of quote, cut with an ellipsis — the full line (and its original,
+    // where it carries one) is on hover. Two lines would run into the scene.
+    const full = quote
+      ? quote.zh
+        ? `${quote.text}\n${quote.zh}`
+        : quote.text
+      : "";
+    return (
+      <div className="flex flex-col items-center text-center">
+        <p className="font-[family-name:var(--font-pixel)] text-[46px] leading-[0.9] tracking-[0.04em] text-fg [text-shadow:0_0_18px_color-mix(in_srgb,var(--essence)_35%,transparent)]">
+          {name}
+        </p>
+        <p className="mt-1 text-xs tracking-[0.06em] text-muted">
+          {meta.join(" · ")}
+        </p>
+        <p className="mt-0.5 flex flex-wrap items-baseline justify-center gap-x-2 text-xs">
+          {worth}
+          {doors}
+        </p>
+        {quote && (
+          <p
+            title={full}
+            className="mt-2 max-w-[52vw] truncate text-xs italic text-muted"
+          >
+            “{quote.text}”
+          </p>
+        )}
+        {flourish}
+      </div>
+    );
+  }
+
   return (
     <div className="border-b border-hairline px-4 py-4">
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3">
@@ -117,34 +187,12 @@ export function MeSealed({
         <p className="text-xs text-muted">{meta.join(" · ")}</p>
       </div>
 
-      {/* what it all adds up to, and the way inward. The figure is the fin
-          envelope's, decrypted here; the door beside it is the only route from
-          this page into the full reading. */}
       <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm">
-        {!offline && (
-          <>
-            {totals ? (
-              <span className="tabular-nums text-fg">
-                {audCompact(totals.total)}
-              </span>
-            ) : (
-              <span className="tabular-nums text-muted/40">{WORTH_DOTS}</span>
-            )}
-            <span className="text-muted/40">·</span>
-          </>
-        )}
-        <Link
-          href="/aperture"
-          className="text-muted transition-colors hover:text-amber"
-        >
-          aperture →
-        </Link>
+        {worth}
+        {doors}
         <span className="text-muted/40">·</span>
-        <Link
-          href="/gu"
-          className="text-muted transition-colors hover:text-amber"
-        >
-          gu →
+        <Link href="/village" className={door}>
+          village →
         </Link>
       </p>
 
@@ -152,10 +200,7 @@ export function MeSealed({
         <p className="mt-2.5 text-xs italic text-muted">“{quote.text}”</p>
       )}
 
-      {/* the breakthrough flourish — silent on every load but the first after a
-          rank or a stage moved (roadmap 70a). The one place the essence palette
-          is still allowed on this page, and only for a moment. */}
-      {glance && <BreakthroughMoment rank={glance.rank} stage={glance.stage} />}
+      {flourish}
     </div>
   );
 }
