@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgendaConfig, AgendaEvent } from "./agenda";
+import type { AperturePlatform } from "./aperture";
 import { EMPTY_MEALS_CONFIG, type MealsConfig } from "./meals";
 import type { TodoConfig } from "./todo";
 import {
@@ -12,6 +13,8 @@ import {
   kitchenSteams,
   lanternLit,
   rankWall,
+  shrinePlaces,
+  shrineState,
   villageRank,
   wallDate,
 } from "./village";
@@ -77,8 +80,10 @@ describe("places", () => {
     for (const p of [...VILLAGE_PLACES, ...HOUSE_PLACES])
       if (p.kind === "link") expect(p.href).toMatch(/^\/[a-z]*$/);
   });
-  it("the village has one way in and the house one way out", () => {
-    expect(VILLAGE_PLACES.filter((p) => p.kind === "enter")).toHaveLength(1);
+  it("the village leads into the house and the shrine; the house has one way out", () => {
+    expect(
+      VILLAGE_PLACES.filter((p) => p.kind === "enter").map((p) => p.to),
+    ).toEqual(["house", "shrine"]);
     expect(HOUSE_PLACES.filter((p) => p.kind === "exit")).toHaveLength(1);
   });
 });
@@ -224,5 +229,105 @@ describe("ambient signals", () => {
     expect(kitchenSteams(EMPTY_MEALS_CONFIG, TODAY)).toBe(true);
     expect(kitchenSteams(logged, TODAY)).toBe(false);
     expect(kitchenSteams(null, TODAY)).toBe(false);
+  });
+});
+
+describe("the mind shrine", () => {
+  const platform: AperturePlatform = {
+    realms: [
+      {
+        corpse: "自我",
+        stage: "half a foot in",
+        since: "2026-08-01",
+        origin: "o",
+      },
+      { corpse: "本我", stage: "cut", since: "2026-11-20", origin: "o" },
+    ],
+    method: Array.from({ length: 12 }, (_, i) => `line ${i + 1}`),
+    skill: {
+      name: "n",
+      grade: "g",
+      line: "l",
+      level: 2,
+      points: { barsMet: 3, baitHeld: 1 },
+      effects: ["e"],
+      flaw: "f",
+    },
+  };
+  const body = ["b"];
+
+  it("no platform sealed (or locked) draws nothing on it", () => {
+    expect(
+      shrineState({
+        platform: undefined,
+        enlightenments: [],
+        open: false,
+        metSince: 0,
+      }),
+    ).toBeNull();
+    expect(shrinePlaces(null).map((p) => p.kind)).toEqual(["exit"]);
+  });
+
+  it("reads three figures in canonical order; an omitted corpse is mortal", () => {
+    const s = shrineState({
+      platform,
+      enlightenments: [],
+      open: false,
+      metSince: 0,
+    });
+    expect(s?.figures).toEqual([
+      { corpse: "本我", stage: "cut", since: "2026-11-20" },
+      { corpse: "自我", stage: "half a foot in", since: "2026-08-01" },
+      { corpse: "超我", stage: "mortal", since: null },
+    ]);
+  });
+
+  it("counts met bars from the seal and the store, and caps tablets and lanterns", () => {
+    const enl = Array.from({ length: 15 }, (_, i) => ({
+      date: "2026-09-01",
+      title: `t${i}`,
+      body,
+      ...(i === 0 ? { corpse: "emotion" as const } : {}),
+    }));
+    const s = shrineState({
+      platform,
+      enlightenments: enl,
+      open: true,
+      metSince: 2,
+    });
+    expect(s?.met).toBe(5);
+    expect(s?.level).toBe(2);
+    expect(s?.open).toBe(true);
+    expect(s?.method).toHaveLength(10);
+    expect(s?.harvests).toHaveLength(12);
+    expect(s?.harvests.slice(0, 2)).toEqual(["emotion", null]);
+  });
+
+  it("lists the figures and the circle; tablets and lanterns hover only", () => {
+    const s = shrineState({
+      platform,
+      enlightenments: [
+        { date: "2026-09-01", title: "t", body, corpse: "sense" },
+      ],
+      open: false,
+      metSince: 0,
+    });
+    const places = shrinePlaces(s);
+    const listed = places.filter((p) => !p.unlisted);
+    expect(listed.map((p) => p.id)).toEqual([
+      "figure0",
+      "figure1",
+      "figure2",
+      "circle",
+      "leave",
+    ]);
+    expect(listed[0].hint).toBe("cut · since fri 20 nov");
+    expect(listed[2].hint).toBe("mortal");
+    expect(listed[3].hint).toBe("lv2 · no bar drawn · 3 met");
+    expect(places.find((p) => p.id === "tablet0")?.hint).toBe("line 1");
+    expect(places.find((p) => p.id === "harvest0")?.hint).toBe("sense");
+    expect(new Set(places.map((p) => p.id)).size).toBe(places.length);
+    for (const p of places)
+      expect(p.kind === "look" || p.kind === "exit").toBe(true);
   });
 });

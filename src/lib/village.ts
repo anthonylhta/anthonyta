@@ -13,6 +13,13 @@ import {
   type AgendaConfig,
   type AgendaEvent,
 } from "@/lib/agenda";
+import {
+  PLATFORM_CORPSES,
+  type ApertureEnlightenment,
+  type AperturePlatform,
+  type EnlightenmentCorpse,
+  type PlatformStage,
+} from "@/lib/aperture";
 import { entriesFor, type MealsConfig } from "@/lib/meals";
 import type { TodoConfig } from "@/lib/todo";
 
@@ -96,9 +103,12 @@ export const LOOKS: Record<VillageRank, VillageLook> = {
 
 // --- places ------------------------------------------------------------------------
 
-/** What clicking a place does: open a page, walk into the house, walk back out,
- *  or nothing yet (the mind shrine is sealed until the mind realm is designed). */
-export type PlaceKind = "link" | "enter" | "exit" | "sealed";
+/** The three worlds the scene can stand in. */
+export type VillageWhere = "village" | "house" | "shrine";
+
+/** What clicking a place does: open a page, walk into another world, walk back
+ *  out to the village, or nothing — a `look` place is there to be hovered and read. */
+export type PlaceKind = "link" | "enter" | "exit" | "look";
 
 export interface Place {
   /** The id the scene tags its voxels with. */
@@ -107,8 +117,13 @@ export interface Place {
   kind: PlaceKind;
   /** Where a `link` goes. */
   href?: string;
-  /** The right-hand column of the place list. */
+  /** Which world an `enter` walks into. */
+  to?: VillageWhere;
+  /** The right-hand column of the place list (and the hover tip's second half). */
   hint: string;
+  /** Hoverable in the scene but left off the place list (the method tablets,
+   *  the harvests — ten rows of them would bury the list). */
+  unlisted?: boolean;
 }
 
 const link = (id: string, name: string, href: string, hint = href): Place => ({
@@ -121,7 +136,13 @@ const link = (id: string, name: string, href: string, hint = href): Place => ({
 
 /** The village square: the house, then every other door the hub has. */
 export const VILLAGE_PLACES: readonly Place[] = [
-  { id: "house", name: "your house", kind: "enter", hint: "enter →" },
+  {
+    id: "house",
+    name: "your house",
+    kind: "enter",
+    to: "house",
+    hint: "enter →",
+  },
   link("sea", "essence pool", "/aperture"),
   link("gu", "gu house", "/gu"),
   link("library", "library pavilion", "/novels"),
@@ -131,7 +152,13 @@ export const VILLAGE_PLACES: readonly Place[] = [
   link("counting", "counting house", "/portfolio"),
   link("array", "formation array", "/system"),
   link("gate", "village gate", "/transit"),
-  { id: "shrine", name: "the mind shrine", kind: "sealed", hint: "sealed" },
+  {
+    id: "shrine",
+    name: "the mind shrine",
+    kind: "enter",
+    to: "shrine",
+    hint: "enter →",
+  },
 ];
 
 /** Inside the house: the body and the day. */
@@ -145,6 +172,131 @@ export const HOUSE_PLACES: readonly Place[] = [
   link("chest", "sealed chest", "/vault"),
   { id: "door", name: "door", kind: "exit", hint: "← village" },
 ];
+
+// --- the mind shrine ---------------------------------------------------------------
+
+/** One of the three figures on the platform: a corpse of the mind ladder. */
+export interface ShrineFigure {
+  corpse: (typeof PLATFORM_CORPSES)[number];
+  stage: PlatformStage;
+  /** The day the stage was read, when the seal carries one. */
+  since: string | null;
+}
+
+/**
+ * What the shrine draws — the platform the seal carries, read for the scene.
+ * Everything comes from the sealed document and the circle store; the scene
+ * draws it and decides nothing. `null` (locked, unreachable, or no platform
+ * sealed yet) draws the platform empty: the shape of the place, nothing of what
+ * stands on it.
+ */
+export interface ShrineState {
+  /** Always three, in canonical order — a corpse the seal omits is `mortal`. */
+  figures: ShrineFigure[];
+  /** The skill's level — the circle brightens with it. 1 when no skill is sealed. */
+  level: number;
+  /** A bar stands in the circle right now (the store allows at most one). */
+  open: boolean;
+  /** Bars met so far: the seal's count plus any met since the last seal. */
+  met: number;
+  /** One lantern per harvest, coloured by the corpse it belongs to (null = none). */
+  harvests: (EnlightenmentCorpse | null)[];
+  /** The pages of the method, one per tablet, at most ten. */
+  method: string[];
+}
+
+/** How many tablets stand round the platform's edge, and lanterns hang above it. */
+export const SHRINE_TABLETS = 10;
+export const SHRINE_LANTERNS = 12;
+
+export function shrineState(input: {
+  platform: AperturePlatform | undefined;
+  enlightenments: readonly ApertureEnlightenment[] | undefined;
+  /** A bar is open in the circle store right now. */
+  open: boolean;
+  /** Bars met since the last seal (the store's unsealed met rows). */
+  metSince: number;
+}): ShrineState | null {
+  const { platform } = input;
+  if (!platform) return null;
+  const figures = PLATFORM_CORPSES.map((corpse) => {
+    const r = platform.realms.find((x) => x.corpse === corpse);
+    return {
+      corpse,
+      stage: r?.stage ?? "mortal",
+      since: r?.since ?? null,
+    } satisfies ShrineFigure;
+  });
+  return {
+    figures,
+    level: platform.skill?.level ?? 1,
+    open: input.open,
+    met: (platform.skill?.points.barsMet ?? 0) + input.metSince,
+    harvests: (input.enlightenments ?? [])
+      .slice(0, SHRINE_LANTERNS)
+      .map((e) => e.corpse ?? null),
+    method: (platform.method ?? []).slice(0, SHRINE_TABLETS),
+  };
+}
+
+/** What each corpse is, in the ladder's words — the hover's first line. */
+const LAYER: Record<ShrineFigure["corpse"], string> = {
+  本我: "the reactive layer",
+  自我: "the installed beliefs",
+  超我: "the relational binds",
+};
+
+/**
+ * The shrine's places: the three figures and the circle on the list, the tablets
+ * and the lanterns hoverable but unlisted, and the way back out. Locked, only the
+ * way out — nothing on the platform is named.
+ */
+export function shrinePlaces(s: ShrineState | null): Place[] {
+  const out: Place = {
+    id: "leave",
+    name: "the way back",
+    kind: "exit",
+    hint: "← village",
+  };
+  if (!s) return [out];
+  const figures = s.figures.map(
+    (f, i): Place => ({
+      id: `figure${i}`,
+      name: `${f.corpse} · ${LAYER[f.corpse]}`,
+      kind: "look",
+      hint:
+        f.since && f.stage !== "mortal"
+          ? `${f.stage} · since ${wallDate(f.since)}`
+          : f.stage,
+    }),
+  );
+  const bars = s.open ? "a bar stands" : "no bar drawn";
+  const circle: Place = {
+    id: "circle",
+    name: "画地为牢",
+    kind: "look",
+    hint: `lv${s.level} · ${bars} · ${s.met} met`,
+  };
+  const tablets = s.method.map(
+    (line, i): Place => ({
+      id: `tablet${i}`,
+      name: `the method · ${i + 1}/${s.method.length}`,
+      kind: "look",
+      hint: line,
+      unlisted: true,
+    }),
+  );
+  const lanterns = s.harvests.map(
+    (c, i): Place => ({
+      id: `harvest${i}`,
+      name: "a harvest",
+      kind: "look",
+      hint: c ?? "unclassed",
+      unlisted: true,
+    }),
+  );
+  return [...figures, circle, ...tablets, ...lanterns, out];
+}
 
 // --- the walls -------------------------------------------------------------------
 
