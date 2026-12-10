@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useVault } from "@/app/files/useVault";
 import { MeSealed } from "@/components/MeSealed";
 import { useAgenda } from "@/components/useAgenda";
+import { useApertureDoc } from "@/components/useApertureDoc";
 import { useMeals } from "@/components/useMeals";
 import { useTodo } from "@/components/useTodo";
 import { sydneyToday } from "@/lib/fin";
 import type { RiQuote } from "@/lib/quotes";
+import { useCircleRead } from "./useCircleRead";
 import { setVillageHome, useVillageHome } from "./useVillageHome";
 import {
   HOUSE_PLACES,
@@ -17,6 +19,8 @@ import {
   kitchenSteams,
   lanternLit,
   rankWall,
+  shrinePlaces,
+  shrineState,
   villageRank,
   type AgendaWallStatus,
   type Place,
@@ -34,11 +38,13 @@ const SYDNEY_TIME = new Intl.DateTimeFormat("en-GB", {
 /**
  * The village's React half: the title card (the me-block in its title variant),
  * the place list, the unlock box, and the data the scene draws — the agenda on the
- * left wall, the rank on the right, the needs-doing lantern and the kitchen steam.
+ * left wall, the rank on the right, the needs-doing lantern, the kitchen steam,
+ * and the mind shrine's platform (the sealed document's `platform`, its harvests,
+ * and the circle store, read only).
  * The scene itself is a dynamic import, so three.js loads with this page only.
  *
  * Locked, every sealed thing reads as unknown — dots, a sealed wall, a dark
- * lantern, no steam — never as "all fine".
+ * lantern, no steam, an empty platform — never as "all fine".
  */
 export function VillageClient({
   offline,
@@ -104,6 +110,20 @@ export function VillageClient({
   const lantern = lanternLit(todo.cfg);
   const steam = kitchenSteams(meals.cfg, today);
 
+  // the shrine reads the sealed document; the money rider stays closed
+  const aperture = useApertureDoc(offline, { fin: false });
+  const circle = useCircleRead(aperture.doc, aperture.openItem);
+  const shrine = useMemo(
+    () =>
+      shrineState({
+        platform: aperture.doc?.sealed.platform,
+        enlightenments: aperture.doc?.sealed.enlightenments,
+        open: circle.open,
+        metSince: circle.metSince,
+      }),
+    [aperture.doc, circle.open, circle.metSince],
+  );
+
   // --- the scene ---
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<VillageScene | null>(null);
@@ -111,7 +131,6 @@ export function VillageClient({
   const [failed, setFailed] = useState(false);
   const [where, setWhere] = useState<Where>("village");
   const [hovered, setHovered] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const rank = villageRank(glance?.rank);
 
   // --- going places ---
@@ -120,12 +139,9 @@ export function VillageClient({
     else setWhere(to); // no scene: the list switches on its own
   };
   const activate = (p: Place) => {
-    if (p.kind === "enter") return go("house");
+    if (p.kind === "enter") return go(p.to ?? "house");
     if (p.kind === "exit") return go("village");
-    if (p.kind === "sealed") {
-      setToast("the mind realm — designed later");
-      return;
-    }
+    if (p.kind === "look") return; // read on hover; nothing to open (yet)
     if (p.href) router.push(p.href);
   };
 
@@ -175,12 +191,9 @@ export function VillageClient({
   useEffect(() => {
     if (ready) sceneRef.current?.setSignals({ lantern, steam });
   }, [ready, lantern, steam]);
-
   useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 1500);
-    return () => window.clearTimeout(t);
-  }, [toast]);
+    if (ready) sceneRef.current?.setShrine(shrine);
+  }, [ready, shrine]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -199,7 +212,20 @@ export function VillageClient({
   }, [wasLocked, vault.status]);
 
   const launch = useVillageHome();
-  const places = where === "house" ? HOUSE_PLACES : VILLAGE_PLACES;
+  const places =
+    where === "house"
+      ? HOUSE_PLACES
+      : where === "shrine"
+        ? shrinePlaces(shrine).filter((p) => !p.unlisted)
+        : VILLAGE_PLACES;
+  const heading =
+    where === "house"
+      ? "your house · click a thing"
+      : where === "shrine"
+        ? shrine
+          ? "the mind shrine · hover to read"
+          : "the mind shrine · sealed"
+        : "the village · click a place";
 
   return (
     <>
@@ -221,7 +247,7 @@ export function VillageClient({
         </div>
       </div>
 
-      {where === "house" && (
+      {where !== "village" && (
         <button
           type="button"
           onClick={() => go("village")}
@@ -232,13 +258,17 @@ export function VillageClient({
       )}
 
       <nav
-        aria-label={where === "house" ? "your house" : "the village"}
+        aria-label={
+          where === "house"
+            ? "your house"
+            : where === "shrine"
+              ? "the mind shrine"
+              : "the village"
+        }
         className="absolute bottom-4 left-4 min-w-[270px] border border-hairline bg-bg/75 text-xs"
       >
         <p className="border-b border-hairline px-2.5 py-1.5 text-[11px] text-muted">
-          {where === "house"
-            ? "your house · click a thing"
-            : "the village · click a place"}
+          {heading}
         </p>
         {places.map((p) => (
           <button
@@ -283,12 +313,6 @@ export function VillageClient({
           </span>
         </button>
       </div>
-
-      {toast && (
-        <p className="absolute left-1/2 top-40 -translate-x-1/2 border border-hairline bg-bg/90 px-3.5 py-1.5 text-xs">
-          {toast}
-        </p>
-      )}
     </>
   );
 }

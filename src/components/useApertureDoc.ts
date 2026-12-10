@@ -45,7 +45,12 @@ export interface ApertureRead {
   dataErr: "unreachable" | "tamper" | null;
 }
 
-export function useApertureDoc(offline: boolean): ApertureRead {
+export function useApertureDoc(
+  offline: boolean,
+  /** `fin: false` skips the money rider entirely — for a surface (the village's
+   *  shrine) that reads the document and has no use for the figures. */
+  { fin: withFin = true }: { fin?: boolean } = {},
+): ApertureRead {
   const { status, openItem, sealItem } = useVault(offline);
   const [doc, setDoc] = useState<ApertureDoc | null>(null);
   const [fin, setFin] = useState<FinConfig | null>(null);
@@ -91,6 +96,7 @@ export function useApertureDoc(offline: boolean): ApertureRead {
           return;
         }
         if (!cancelled) setDoc(next);
+        if (!withFin) return;
 
         // The money rider — best-effort by construction.
         try {
@@ -121,7 +127,7 @@ export function useApertureDoc(offline: boolean): ApertureRead {
     return () => {
       cancelled = true;
     };
-  }, [unlocked, openItem]);
+  }, [unlocked, openItem, withFin]);
 
   return { status, openItem, sealItem, doc, fin, dataErr };
 }

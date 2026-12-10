@@ -2,7 +2,8 @@
  * The village scene — the three.js half of /village, loaded only by that page
  * (a dynamic import inside an effect, so `three` never ships in any other bundle).
  *
- * It draws two voxel worlds — the village square and the inside of the house —
+ * It draws three voxel worlds — the village square, the inside of the house, and
+ * the mind shrine's platform (its own module, `./shrine`) —
  * with an isometric orthographic camera, a bloom pass that only the glowing kinds
  * (lanterns, windows, the pool, the array) are bright enough to cross, a small
  * bobbing diamond over everything clickable, and names that fade in near the
@@ -23,12 +24,22 @@ import {
   HOUSE_PLACES,
   LOOKS,
   VILLAGE_PLACES,
+  shrinePlaces,
   type Place,
+  type ShrineState,
   type VillageRank,
+  type VillageWhere,
   type WallLine,
 } from "@/lib/village";
+import {
+  SHRINE_BG,
+  SHRINE_GAIN,
+  buildShrine,
+  ringGain,
+  type FineVox,
+} from "./shrine";
 
-export type Where = "village" | "house";
+export type Where = VillageWhere;
 
 export interface SceneOptions {
   rank: VillageRank;
@@ -47,6 +58,9 @@ export interface SceneOptions {
 export interface VillageScene {
   setWalls: (left: WallLine[], right: WallLine[]) => void;
   setSignals: (s: { lantern: boolean; steam: boolean }) => void;
+  /** What the shrine's platform carries — redrawn whole on every call; `null`
+   *  draws it empty (locked, or nothing sealed). */
+  setShrine: (s: ShrineState | null) => void;
   /** Highlight a place from outside (the place list), or clear it. */
   highlight: (id: string | null) => void;
   go: (where: Where) => void;
@@ -101,6 +115,7 @@ const GAIN: Record<string, number> = {
   lamp: 1.35,
   screen: 1.3,
   flower: 0,
+  ...SHRINE_GAIN,
 };
 
 // --- the voxel kit ----------------------------------------------------------------------
@@ -695,12 +710,14 @@ export function createVillageScene(
   const makeWorld = (
     places: readonly Place[],
     lookAt: THREE.Vector3,
+    bg = BG,
+    accent: string = look.essence,
   ): World => {
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(BG);
+    scene.background = new THREE.Color(bg);
     const group = new THREE.Group();
     scene.add(group);
-    const outline = new THREE.Box3Helper(new THREE.Box3(), look.essence);
+    const outline = new THREE.Box3Helper(new THREE.Box3(), accent);
     outline.visible = false;
     scene.add(outline);
     return {
@@ -716,8 +733,10 @@ export function createVillageScene(
     };
   };
 
-  /** Turn a kit into instanced meshes: only voxels with an open face are drawn. */
-  const realise = (world: World, K: Kit) => {
+  /** Turn a kit into instanced meshes: only voxels with an open face are drawn.
+   *  `fine` (the shrine's statues and tablets) arrive already culled, at their
+   *  own size, and become one more solid mesh. */
+  const realise = (world: World, K: Kit, fine: FineVox[] = []) => {
     const visible = [...K.vox.values()].filter((v) =>
       [
         [1, 0, 0],
@@ -734,6 +753,14 @@ export function createVillageScene(
     );
     world.group.add(solid);
     world.pickables.push(solid);
+    if (fine.length) {
+      const m = instanced(
+        fine,
+        new THREE.MeshStandardMaterial({ roughness: 0.9 }),
+      );
+      world.group.add(m);
+      world.pickables.push(m);
+    }
     const kinds: Record<string, Glow[]> = {};
     for (const g of K.glows) (kinds[g.kind] ??= []).push(g);
     for (const [kind, list] of Object.entries(kinds)) {
@@ -757,12 +784,54 @@ export function createVillageScene(
     };
     K.vox.forEach((v) => grow(v.t, v.x, v.y, v.z));
     K.glows.forEach((g) => grow(g.t, g.x, g.y, g.z, g.s));
+    fine.forEach((v) => grow(v.t, v.x, v.y, v.z, v.s));
   };
 
   const village = makeWorld(VILLAGE_PLACES, new THREE.Vector3(0, 1.2, 0));
   const house = makeWorld(HOUSE_PLACES, new THREE.Vector3(-0.3, 1.2, -0.3));
   realise(village, buildVillage(opts.rank));
   realise(house, buildHouse(opts.rank));
+  // the shrine: still and calm — a cool light from above, no markers, no names
+  const SHRINE_ACCENT = "#9ec3e0";
+  const shrine = makeWorld(
+    shrinePlaces(null),
+    new THREE.Vector3(0, 1.1, 0),
+    SHRINE_BG,
+    SHRINE_ACCENT,
+  );
+  let shrineLevel: number | null = null;
+  const drawShrine = (state: ShrineState | null) => {
+    shrine.group.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+      mat?.dispose();
+    });
+    shrine.group.clear();
+    shrine.pickables.length = 0;
+    shrine.glow = {};
+    shrine.bounds = {};
+    shrine.places = shrinePlaces(state);
+    shrineLevel = state ? state.level : null;
+    const r = rng(31);
+    const K = kit(r);
+    realise(shrine, K, buildShrine(K, r.next, state));
+  };
+  drawShrine(null);
+  {
+    const sHemi = new THREE.HemisphereLight("#cfd9e6", "#15161a", 0.85);
+    const moon = new THREE.DirectionalLight("#dfe8f5", 1.25);
+    moon.position.set(-8, 22, 10);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(2048, 2048);
+    Object.assign(moon.shadow.camera, {
+      left: -14,
+      right: 14,
+      top: 14,
+      bottom: -14,
+      far: 80,
+    });
+    moon.shadow.bias = -0.0008;
+    shrine.scene.add(sHemi, moon);
+  }
 
   // village light
   const hemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.05);
@@ -906,9 +975,7 @@ export function createVillageScene(
       if (!b) return;
       const base = b.getCenter(new THREE.Vector3());
       base.y = b.max.y + 0.6;
-      const colour = new THREE.Color(
-        p.kind === "sealed" ? "#c0392f" : look.essence,
-      ).multiplyScalar(1.25);
+      const colour = new THREE.Color(look.essence).multiplyScalar(1.25);
       const mesh = new THREE.Mesh(
         markerGeo,
         new THREE.MeshBasicMaterial({
@@ -921,9 +988,7 @@ export function createVillageScene(
       world.scene.add(mesh);
       const label = document.createElement("div");
       label.textContent = p.name;
-      label.style.cssText = `position:absolute;left:0;top:0;font:17px/1 ${font};color:${
-        p.kind === "sealed" ? "#c0392f" : look.essence
-      };text-shadow:0 0 3px #000,0 0 6px #000;white-space:nowrap;opacity:0;transition:opacity 400ms ease`;
+      label.style.cssText = `position:absolute;left:0;top:0;font:17px/1 ${font};color:${look.essence};text-shadow:0 0 3px #000,0 0 6px #000;white-space:nowrap;opacity:0;transition:opacity 400ms ease`;
       overlay.append(label);
       world.markers.push({
         id: p.id,
@@ -945,6 +1010,28 @@ export function createVillageScene(
   const tip = document.createElement("div");
   tip.style.cssText = `position:absolute;padding:6px 10px;border:1px solid #2a2519;border-left:2px solid ${look.essence};background:rgba(14,13,11,0.92);opacity:0;transition:opacity 120ms;white-space:nowrap;font-size:12px;color:${FG}`;
   overlay.append(tip);
+
+  // the shrine's dust: very slow, very faint
+  const dust: THREE.Mesh[] = [];
+  for (let i = 0; i < 36; i++) {
+    const d = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.05, 0.05),
+      new THREE.MeshBasicMaterial({
+        color: "#7f8a9c",
+        transparent: true,
+        opacity: 0.5,
+      }),
+    );
+    const r = rng(101 + i);
+    d.userData = {
+      r: 4 + r.next() * 10,
+      a: r.next() * Math.PI * 2,
+      y: -2 + r.next() * 12,
+      s: 0.02 + r.next() * 0.04,
+    };
+    dust.push(d);
+    shrine.scene.add(d);
+  }
 
   // --- moving bits: chimney smoke, kitchen steam, motes over the gu house ---
   const smoke: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>[] = [];
@@ -992,7 +1079,12 @@ export function createVillageScene(
     composer.setSize(w, h);
     bloom.resolution.set(w, h);
     const a = w / h;
-    const f0 = current === village ? 23.5 + (look.half - 12) * 1.8 : 17;
+    const f0 =
+      current === village
+        ? 23.5 + (look.half - 12) * 1.8
+        : current === shrine
+          ? 13
+          : 17;
     // the title card sits above the scene: widen a touch and slide the scene
     // down under it
     const f = f0 * 1.14;
@@ -1043,7 +1135,13 @@ export function createVillageScene(
     name.textContent = p.name;
     const hint = document.createElement("span");
     hint.textContent = ` ${p.hint}`;
-    hint.style.color = p.kind === "sealed" ? "#c0392f" : look.essence;
+    hint.style.color = w === shrine ? MUTED : look.essence;
+    // a method page is a sentence or two: let it wrap under the name
+    const long = p.hint.length > 48;
+    if (long) hint.style.display = "block";
+    tip.style.whiteSpace = long ? "normal" : "nowrap";
+    tip.style.maxWidth = long ? "440px" : "none";
+    tip.style.borderLeftColor = w === shrine ? SHRINE_ACCENT : look.essence;
     tip.append(name, hint);
     tip.style.opacity = "1";
     let x: number;
@@ -1084,7 +1182,8 @@ export function createVillageScene(
   };
 
   const go = (where: Where) => {
-    const target = where === "house" ? house : village;
+    const target =
+      where === "house" ? house : where === "shrine" ? shrine : village;
     if (switching || current === target) return;
     switching = true;
     setHover(null, null);
@@ -1156,6 +1255,7 @@ export function createVillageScene(
     camera.zoom += (zoomTarget - camera.zoom) * 0.12;
     camera.updateProjectionMatrix();
     village.group.position.y = Math.sin(t * 0.5) * 0.08;
+    shrine.group.position.y = Math.sin(t * 0.35) * 0.1;
 
     const g = w.glow;
     if (g.pool) {
@@ -1208,6 +1308,26 @@ export function createVillageScene(
       (g.mind.material as THREE.MeshBasicMaterial).color.setScalar(
         GAIN.mind * (0.75 + 0.25 * Math.sin(t * 0.9)),
       );
+    // the shrine: the circle breathes at its level's brightness, the cracks glow
+    if (w === shrine) {
+      if (g.ring)
+        (g.ring.material as THREE.MeshBasicMaterial).color.setScalar(
+          ringGain(shrineLevel) * (0.85 + 0.15 * Math.sin(t * 0.6)),
+        );
+      if (g.crack)
+        (g.crack.material as THREE.MeshBasicMaterial).color.setScalar(
+          GAIN.crack * (0.8 + 0.2 * Math.sin(t * 0.9)),
+        );
+      dust.forEach((d) => {
+        const u = d.userData;
+        u.a += u.s * dt * 0.3;
+        d.position.set(
+          Math.cos(u.a) * u.r,
+          u.y + Math.sin(t * 0.2 + u.r) * 0.3,
+          Math.sin(u.a) * u.r,
+        );
+      });
+    }
 
     smoke.forEach((s) => {
       const k = (s.userData.phase + t * 0.15) % 1;
@@ -1312,6 +1432,10 @@ export function createVillageScene(
       paint(left.wall);
       paint(right.wall);
     },
+    setShrine(s) {
+      drawShrine(s);
+      if (current === shrine) setHover(null, null);
+    },
     setSignals(s) {
       lantern = s.lantern;
       steaming = s.steam;
@@ -1327,7 +1451,7 @@ export function createVillageScene(
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
-      for (const world of [village, house])
+      for (const world of [village, house, shrine])
         world.scene.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (mesh.geometry) mesh.geometry.dispose();
