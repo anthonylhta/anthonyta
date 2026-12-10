@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackHome } from "@/components/BackHome";
 import { SessionStatusBar } from "@/components/SessionStatusBar";
 import { getCurrentlyReading } from "@/lib/connectors/webnovel";
 import { matchNovel, novels, type Novel } from "@/lib/novels";
@@ -50,9 +51,7 @@ export default async function NovelsPage() {
         <SessionStatusBar />
 
         <div className="flex items-center justify-between border-b border-hairline px-4 py-2 text-xs">
-          <Link href="/" className="text-muted hover:text-amber">
-            ← hub
-          </Link>
+          <BackHome />
           <span className="uppercase tracking-[0.2em] text-muted">novels</span>
           <span aria-hidden />
         </div>

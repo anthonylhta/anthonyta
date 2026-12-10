@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
+import { BackHome } from "@/components/BackHome";
 import { StatusBar } from "@/components/terminal/StatusBar";
 import { r2Enabled } from "@/lib/r2";
 import { FinPanel } from "./FinPanel";
@@ -25,9 +25,7 @@ export default async function PortfolioPage() {
         <StatusBar user={who} />
 
         <div className="flex items-center justify-between border-b border-hairline px-4 py-2 text-xs">
-          <Link href="/" className="text-muted hover:text-amber">
-            ← hub
-          </Link>
+          <BackHome />
           <span className="uppercase tracking-[0.2em] text-muted">
             portfolio
           </span>
