@@ -15,6 +15,7 @@ import { ZoneHeader } from "@/components/terminal/ZoneHeader";
 import { TftModule } from "@/components/TftModule";
 import { TransitGlance } from "@/components/TransitGlance";
 import { VaultTodayGlance } from "@/components/VaultTodayGlance";
+import { VillageLaunch } from "@/components/village/VillageLaunch";
 import { WaitingOnRow } from "@/components/WaitingOnRow";
 import { CHORE_CADENCE_DAYS, choreState } from "@/lib/chores";
 import { getApertureGlance } from "@/lib/connectors/aperture";
@@ -468,6 +469,8 @@ export async function CommandCenter({ userName }: { userName: string }) {
           glance={aperture}
           today={today}
         />
+        {/* a device that asked for it opens the installed app on /village */}
+        <VillageLaunch />
 
         {/* zones render from the owner's layout order (roadmap 59); the default
             order reproduces the hand-tuned layout. A zone's divider appears only
