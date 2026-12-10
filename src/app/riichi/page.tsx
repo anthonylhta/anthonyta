@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackHome } from "@/components/BackHome";
 import { PuzzleCard } from "@/components/terminal/PuzzleCard";
 import { SessionStatusBar } from "@/components/SessionStatusBar";
 import { getHandOfTheDay, SAMPLE_PUZZLE } from "@/lib/connectors/riichi";
@@ -15,9 +15,7 @@ export default async function RiichiPage() {
         <SessionStatusBar />
 
         <div className="flex items-center justify-between border-b border-hairline px-4 py-2 text-xs">
-          <Link href="/" className="text-muted hover:text-amber">
-            ← hub
-          </Link>
+          <BackHome />
           <span className="uppercase tracking-[0.2em] text-muted">
             <span lang="ja" className="font-[family-name:var(--font-jp)]">
               本日の一手

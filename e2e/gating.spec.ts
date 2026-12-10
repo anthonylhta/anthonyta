@@ -55,6 +55,18 @@ test.describe("guest gating", () => {
     });
   }
 
+  // The village-aware back link renders only in the owner's session: a guest's
+  // copy of a public page must not name the private route (ADR 0022).
+  for (const path of ["/novels", "/riichi"]) {
+    test(`${path} never mentions the village to a guest`, async ({
+      request,
+    }) => {
+      const res = await request.get(path);
+      expect(res.status()).toBe(200);
+      expect(await res.text()).not.toContain("village");
+    });
+  }
+
   test("a path-traversal vault id is a 404, not a probe", async ({
     request,
   }) => {

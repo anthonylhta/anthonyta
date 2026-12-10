@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { ApertureInner } from "@/components/ApertureInner";
+import { BackHome } from "@/components/BackHome";
 import { ExceptionLine } from "@/components/terminal/ExceptionLine";
 import { StatusBar } from "@/components/terminal/StatusBar";
 import { ACTIVITY_DAYS, toLevels } from "@/lib/activity";
@@ -187,9 +187,7 @@ export default async function AperturePage() {
         <StatusBar user={who} />
 
         <div className="flex items-center justify-between border-b border-hairline px-4 py-2 text-xs">
-          <Link href="/" className="text-muted hover:text-amber">
-            ← hub
-          </Link>
+          <BackHome />
           <span className="uppercase tracking-[0.2em] text-muted">
             aperture
           </span>

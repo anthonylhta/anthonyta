@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useVault } from "@/app/files/useVault";
 import { MeSealed } from "@/components/MeSealed";
@@ -16,7 +9,7 @@ import { useMeals } from "@/components/useMeals";
 import { useTodo } from "@/components/useTodo";
 import { sydneyToday } from "@/lib/fin";
 import type { RiQuote } from "@/lib/quotes";
-import { LAUNCH_KEY } from "@/lib/villagelaunch";
+import { setVillageHome, useVillageHome } from "./useVillageHome";
 import {
   HOUSE_PLACES,
   VILLAGE_PLACES,
@@ -37,23 +30,6 @@ const SYDNEY_TIME = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-
-// The per-device launch switch lives in localStorage; React reads it through an
-// external-store subscription so the server render (no storage) and the first
-// client render agree, and a flip re-renders.
-const launchListeners = new Set<() => void>();
-const launchStore = {
-  subscribe(fn: () => void) {
-    launchListeners.add(fn);
-    return () => launchListeners.delete(fn);
-  },
-  get: () => window.localStorage.getItem(LAUNCH_KEY),
-  set(on: boolean) {
-    if (on) window.localStorage.setItem(LAUNCH_KEY, "1");
-    else window.localStorage.removeItem(LAUNCH_KEY);
-    launchListeners.forEach((fn) => fn());
-  },
-};
 
 /**
  * The village's React half: the title card (the me-block in its title variant),
@@ -222,9 +198,7 @@ export function VillageClient({
     if (wasLocked && vault.status === "unlocked") window.location.reload();
   }, [wasLocked, vault.status]);
 
-  const launch =
-    useSyncExternalStore(launchStore.subscribe, launchStore.get, () => null) ===
-    "1";
+  const launch = useVillageHome();
   const places = where === "house" ? HOUSE_PLACES : VILLAGE_PLACES;
 
   return (
@@ -299,7 +273,7 @@ export function VillageClient({
         )}
         <button
           type="button"
-          onClick={() => launchStore.set(!launch)}
+          onClick={() => setVillageHome(!launch)}
           className="hover:text-amber"
           title="only this device, only when the installed app starts"
         >
