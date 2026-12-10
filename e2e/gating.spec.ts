@@ -45,6 +45,7 @@ test.describe("guest gating", () => {
     "/api/aperture", // E2EE private status envelope (the aperture module)
     "/aperture", // the owner-only inward page (stones, gu, attainment)
     "/gu", // the owner-only gu compendium (feeding, consumables, the book)
+    "/village", // the owner-only desktop home — the voxel village (ADR 0220)
     "/api/gu-marks", // E2EE gu-book marks envelope — refining-since + casts (ADR 0175)
     "/api/circle", // E2EE circle envelope — the open bar and the ones met since the seal
     "/api/study", // E2EE Japanese study log — one row per sitting
