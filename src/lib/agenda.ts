@@ -202,11 +202,15 @@ function addDays(ymd: string, n: number): string {
 /** A week of grace behind today — how far back `pruneEvents` keeps. */
 export const GRACE_DAYS = 7;
 
-/** How far ahead the composer can book. Appointments land weeks out, but this is
- *  a schedule, not a calendar — past two months the year belongs elsewhere. Both
- *  surfaces build their day picker from this, so neither can offer a day the
- *  other refuses. */
-export const BOOK_AHEAD_DAYS = 60;
+/** How far ahead the composer can book: a year, because appointments get made
+ *  months out. The composer's date field and the month walk both end here, so
+ *  nothing can be booked on a month the grid won't show. */
+const BOOK_AHEAD_DAYS = 366;
+
+/** The last bookable day. */
+export function bookingEnd(today: string): string {
+  return addDays(today, BOOK_AHEAD_DAYS);
+}
 
 /** The cutoff every save prunes before, so the island holds no date math. */
 export function pruneCutoff(today: string): string {
