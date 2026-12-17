@@ -5,6 +5,7 @@ import {
   MAX_EVENTS,
   addEvent,
   agendaPayloadBytes,
+  bookingEnd,
   clampMonth,
   dayEvents,
   dayLabel,
@@ -376,6 +377,13 @@ describe("dayEvents", () => {
   it("does not reorder the stored config", () => {
     dayEvents(cfg, "2026-07-20");
     expect(cfg.events.map((e) => e.id)).toEqual(["c", "other", "b", "a"]);
+  });
+});
+
+describe("bookingEnd", () => {
+  it("reaches a full year ahead, leap year included", () => {
+    expect(bookingEnd("2026-12-17")).toBe("2027-12-18");
+    expect(bookingEnd("2027-12-17")).toBe("2028-12-17");
   });
 });
 

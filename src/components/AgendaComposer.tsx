@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { parseTimeInput, shortDayLabel, type AgendaEvent } from "@/lib/agenda";
+import {
+  bookingEnd,
+  parseTimeInput,
+  shortDayLabel,
+  type AgendaEvent,
+} from "@/lib/agenda";
 import { randomId } from "@/lib/crypto";
-import type { DayOption } from "@/lib/transit";
 
 const input =
   "border border-hairline bg-transparent px-2 py-1 font-mono text-[13px] text-fg placeholder:text-muted focus:border-amber focus:outline-none disabled:opacity-50";
@@ -27,17 +31,17 @@ export interface AgendaPreset {
  */
 export function AgendaComposer({
   busy,
-  dayOptions,
+  today,
   initial,
   onAdd,
 }: {
   busy: boolean;
-  dayOptions: DayOption[];
+  /** The Sydney day, from the server — the first bookable one. */
+  today: string;
   initial?: AgendaPreset | null;
   onAdd: (event: AgendaEvent) => Promise<boolean>;
 }) {
-  const firstDay = dayOptions[0]?.ymd ?? "";
-  const [day, setDay] = useState(initial?.day ?? firstDay);
+  const [day, setDay] = useState(initial?.day ?? today);
   const [startText, setStartText] = useState(initial?.start ?? "");
   const [endText, setEndText] = useState(initial?.end ?? "");
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -51,12 +55,11 @@ export function AgendaComposer({
       rootRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [initial]);
 
-  // A day tapped on the month grid can sit past the picker's horizon (the grid
-  // walks whole months, the picker offers sixty days), so it JOINS the list —
-  // snapping the booking silently back to today would be a lie.
-  const days = dayOptions.some((d) => d.ymd === day)
-    ? dayOptions
-    : [...dayOptions, { ymd: day, label: shortDayLabel(day) }];
+  // `min`/`max` only bound the picker, not typing, so the range is checked here
+  // too. A day tapped on the month grid is always allowed: the grid walks whole
+  // months, so its edges sit just outside the range.
+  const lastDay = bookingEnd(today);
+  const dayOk = day === initial?.day || (day >= today && day <= lastDay);
 
   // A blank field means "no time"; a field with something unusable in it means
   // "not yet" — which is what greys the add button rather than storing a guess.
@@ -67,7 +70,8 @@ export function AgendaComposer({
   const rangeBad =
     (endText !== "" && startText === "") ||
     (start !== null && end !== null && end <= start);
-  const canAdd = !busy && title.trim() !== "" && !timesBad && !rangeBad;
+  const canAdd =
+    !busy && dayOk && title.trim() !== "" && !timesBad && !rangeBad;
 
   async function add() {
     if (!canAdd) return;
@@ -83,14 +87,14 @@ export function AgendaComposer({
     };
     const ok = await onAdd(event);
     // The composer stays open — a roster drops several days at once — but the day
-    // resets to where it OPENED (the tapped day when preset, else the first
-    // option), so the next add can't inherit a mid-compose date by accident while
-    // a second booking on the tapped day stays one tap away.
+    // resets to where it OPENED (the tapped day when preset, else today),
+    // so the next add can't inherit a mid-compose date by accident while a second
+    // booking on the tapped day stays one tap away.
     if (ok) {
       setTitle("");
       setStartText("");
       setEndText("");
-      setDay(initial?.day ?? firstDay);
+      setDay(initial?.day ?? today);
     }
   }
 
@@ -99,19 +103,20 @@ export function AgendaComposer({
       ref={rootRef}
       className="flex flex-wrap items-center gap-1.5 pt-2 text-xs"
     >
-      <select
+      <input
+        type="date"
         value={day}
+        min={today}
+        max={lastDay}
         disabled={busy}
         onChange={(e) => setDay(e.target.value)}
         className={input}
         aria-label="day"
-      >
-        {days.map((d) => (
-          <option key={d.ymd} value={d.ymd}>
-            {d.label}
-          </option>
-        ))}
-      </select>
+      />
+      {/* The field shows no weekday, and a shift is booked by weekday. */}
+      <span className="w-6 shrink-0 text-muted">
+        {dayOk && shortDayLabel(day).slice(0, 3)}
+      </span>
       {/* Text fields, not type="time": the native picker fights the
           terminal look, and a controlled one snaps a cleared field back
           under the cursor. The strings are the state; parseTimeInput

@@ -7,7 +7,7 @@ import { SeqAlarm } from "@/components/SeqAlarm";
 import { useAgenda } from "@/components/useAgenda";
 import {
   addEvent,
-  BOOK_AHEAD_DAYS,
+  bookingEnd,
   clampMonth,
   dayEvents,
   monthGrid,
@@ -21,7 +21,6 @@ import {
   type AgendaConfig,
   type AgendaEvent,
 } from "@/lib/agenda";
-import { nextDays } from "@/lib/transit";
 
 type View = "week" | "month";
 
@@ -124,10 +123,6 @@ export function AgendaViews({
     );
   }
 
-  // Anchored on the server's Sydney day, not the device clock — the same list the
-  // homepage row books from, so neither surface offers a day the other refuses.
-  const dayOptions = nextDays(BOOK_AHEAD_DAYS, new Date(`${today}T00:00:00`));
-
   return (
     <div className="flex flex-col">
       {seqAlarm && (
@@ -168,7 +163,7 @@ export function AgendaViews({
           <AgendaComposer
             key={presetNonce}
             busy={busy}
-            dayOptions={dayOptions}
+            today={today}
             initial={preset}
             onAdd={(event) => saveConfig((base) => addEvent(base, event))}
           />
@@ -297,9 +292,7 @@ function MonthView({
   const minMonth = monthOf(today);
   // The walk stops at the month the booking horizon falls in: past it nothing can
   // be added, so there is nothing to go and look at.
-  const maxMonth = monthOf(
-    nextDates(today, BOOK_AHEAD_DAYS + 1).at(-1) ?? today,
-  );
+  const maxMonth = monthOf(bookingEnd(today));
   const [month, setMonth] = useState(minMonth);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -442,8 +435,7 @@ function DayCell({
 }
 
 /** The tapped day, under the grid: what is on it, and the booking flow the grid
- *  exists for — see the empty day, tap it, add, without scrolling a sixty-day
- *  picker to find it again. */
+ *  exists for — see the empty day, tap it, add, without picking the date again. */
 function DayDetail({
   cfg,
   date,

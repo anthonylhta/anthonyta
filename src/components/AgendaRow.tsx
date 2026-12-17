@@ -7,14 +7,12 @@ import { SeqAlarm } from "@/components/SeqAlarm";
 import { useAgenda } from "@/components/useAgenda";
 import {
   addEvent,
-  BOOK_AHEAD_DAYS,
   dayLabel,
   removeEvent,
   timeLabel,
   upcoming,
   type AgendaEvent,
 } from "@/lib/agenda";
-import { nextDays } from "@/lib/transit";
 
 /** Rows the glance draws before it summarises the tail. */
 const GLANCE_COUNT = 5;
@@ -91,9 +89,6 @@ export function AgendaRow({
   const ahead = upcoming(cfg, today);
   const shown = ahead.slice(0, GLANCE_COUNT);
   const hiddenCount = ahead.length - shown.length;
-  // Anchored on the server's Sydney day, not the device clock — stale only
-  // until the next page load, like every `today` reading in this zone.
-  const dayOptions = nextDays(BOOK_AHEAD_DAYS, new Date(`${today}T00:00:00`));
 
   return (
     <div className="flex items-baseline gap-3">
@@ -154,7 +149,7 @@ export function AgendaRow({
           <AgendaComposer
             key={presetNonce}
             busy={busy}
-            dayOptions={dayOptions}
+            today={today}
             initial={preset}
             onAdd={(event) => saveConfig((base) => addEvent(base, event))}
           />
