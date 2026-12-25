@@ -15,8 +15,6 @@ import { RoutineHours } from "./RoutineHours";
 import { useCircleRead } from "./useCircleRead";
 import { setVillageHome, useVillageHome } from "./useVillageHome";
 import {
-  HOUSE_PLACES,
-  VILLAGE_PLACES,
   agendaWall,
   kitchenSteams,
   lanternLit,
@@ -29,6 +27,7 @@ import {
 } from "@/lib/village";
 import { mealsFrom } from "@/lib/routine";
 import { LEFT_KEY, formatLeft, parseLeft, whatHeDoes } from "@/lib/villagelife";
+import { VILLAGE_AT, placeRank } from "@/lib/villageplace";
 import { clockHour, skyLook } from "@/lib/villagesky";
 import type { VillageScene, Where } from "./scene";
 
@@ -131,9 +130,16 @@ export function VillageClient({
       }),
     [agendaStatus, agenda.cfg, today, now, agenda.seqAlarm],
   );
+  const rank = villageRank(glance?.rank);
+  const place = VILLAGE_AT[placeRank(rank)];
   const rightWall = useMemo(
-    () => rankWall({ rank: glance?.rank ?? null, shade: rankWord }),
-    [glance, rankWord],
+    () =>
+      rankWall({
+        place: place.wall,
+        rank: glance?.rank ?? null,
+        shade: rankWord,
+      }),
+    [glance, rankWord, place],
   );
   const lantern = lanternLit(todo.cfg);
   const steam = kitchenSteams(meals.cfg, today, now, mealsFrom(routine.cfg));
@@ -179,7 +185,6 @@ export function VillageClient({
   const [failed, setFailed] = useState(false);
   const [where, setWhere] = useState<Where>("village");
   const [hovered, setHovered] = useState<string | null>(null);
-  const rank = villageRank(glance?.rank);
 
   // --- going places ---
   const go = (to: Where) => {
@@ -286,18 +291,18 @@ export function VillageClient({
   const [listOpen, setListOpen] = useState(false);
   const places =
     where === "house"
-      ? HOUSE_PLACES
+      ? place.house
       : where === "shrine"
         ? shrinePlaces(shrine).filter((p) => !p.unlisted)
-        : VILLAGE_PLACES;
+        : place.square;
   const heading =
     where === "house"
-      ? "your house · click a thing"
+      ? `${place.home} · click a thing`
       : where === "shrine"
         ? shrine
           ? "the mind shrine · hover to read"
           : "the mind shrine · sealed"
-        : "gu yue village · click a place";
+        : `${place.name} · click a place`;
 
   return (
     <>
@@ -325,7 +330,7 @@ export function VillageClient({
           onClick={() => go("village")}
           className="absolute left-4 top-4 border border-hairline px-2 py-1 text-xs text-fg hover:border-(--essence) max-sm:top-44"
         >
-          ← village
+          {place.back}
         </button>
       )}
 
@@ -334,10 +339,10 @@ export function VillageClient({
         <nav
           aria-label={
             where === "house"
-              ? "your house"
+              ? place.home
               : where === "shrine"
                 ? "the mind shrine"
-                : "the village"
+                : place.name
           }
           className="min-w-[270px] border max-sm:w-full border-hairline bg-bg/75 text-xs"
         >

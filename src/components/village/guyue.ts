@@ -7,7 +7,7 @@
  */
 import * as THREE from "three";
 import { VILLAGE_HALF } from "@/lib/village";
-import { kit, rng, type Kit } from "./voxels";
+import { kit, rng, smallPieces, type Kit } from "./voxels";
 
 export const G = {
   grass: ["#4b6b3a", "#547640", "#456338", "#5f7f45"],
@@ -28,12 +28,6 @@ export const G = {
 /** Bamboo walls: canes of two shades, side by side. */
 const cane = (x: number, _y: number, z: number) =>
   (x + z) % 2 ? "#b9a25e" : "#a08a4a";
-
-/** Small lit solids (rope, leaves, people), finer than a voxel. */
-export const smallPieces =
-  (K: Kit) =>
-  (x: number, y: number, z: number, c: string, s = 0.5) =>
-    K.glow("flower", x, y, z, c, null, s);
 
 /** The water, in the rank's essence: its own shade, a lighter and a deeper one —
  *  richer as it gets lighter, so it never washes out to grey. */

@@ -24,8 +24,8 @@ import type { TodoConfig } from "@/lib/todo";
 
 // --- rank → look -----------------------------------------------------------------
 
-/** The mortal ranks' five colours. Rank tints the place — its water, its walls —
- *  and never changes what it holds. */
+/** The mortal ranks' five colours. Rank tints whichever place is drawn; which
+ *  place that is, is `lib/villageplace`. */
 export type VillageRank = 1 | 2 | 3 | 4 | 5;
 
 /** A seal's rank as the village draws it: no seal reads as rank 1, and every
@@ -382,10 +382,12 @@ export function agendaWall(input: {
 
 /** The right wall: whose land this is and how far along. No seal → it says so. */
 export function rankWall(input: {
+  /** The place's name, as its wall prints it. */
+  place: string;
   rank: number | null;
   shade: string | null;
 }): WallLine[] {
-  const out: WallLine[] = [{ text: "gu yue", size: 84 }];
+  const out: WallLine[] = [{ text: input.place, size: 84 }];
   if (input.rank === null)
     return [...out, { text: "no seal yet", size: 50, tone: "muted" }];
   const r = villageRank(input.rank);

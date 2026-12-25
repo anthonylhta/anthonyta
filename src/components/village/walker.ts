@@ -6,15 +6,8 @@
  */
 import * as THREE from "three";
 import type { Place, VillageRank } from "@/lib/village";
-import {
-  approach,
-  lifeOf,
-  wayOut,
-  type Cell,
-  type Doing,
-  type Pose,
-  type Spot,
-} from "@/lib/villagelife";
+import { type Cell, type Doing, type Pose, type Spot } from "@/lib/villagelife";
+import type { VillagePlace } from "@/lib/villageplace";
 import { createResident } from "./resident";
 import type { Walk } from "./walk";
 
@@ -31,6 +24,7 @@ export interface Stage {
 
 export interface WalkerOptions {
   rank: VillageRank;
+  place: VillagePlace;
   essence: string;
   /** World units per voxel. */
   voxel: number;
@@ -123,12 +117,14 @@ export function createWalker(o: WalkerOptions): Walker {
   };
   const ground = () => o.stage().walk;
   const indoors = () => o.stage().where === "house";
-  const door = () =>
-    wayOut(indoors() ? "house" : "village", doing ?? undefined);
+  const approach = (id: string): Cell | null => o.place.approach[id] ?? null;
+  const door = (): Cell => {
+    const exit = indoors() ? o.place.houseExit : o.place.squareExit;
+    return doing === "work" ? exit.work : exit.rest;
+  };
   const spots = (): readonly Spot[] | null => {
     if (!doing) return null;
-    const life = lifeOf(doing);
-    return indoors() ? life.house : life.village;
+    return (indoors() ? o.place.houseDay : o.place.squareDay)[doing];
   };
 
   /** Out of sight, or in bed: he steps back into view before he goes anywhere. */

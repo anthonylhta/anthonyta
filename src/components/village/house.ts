@@ -2,8 +2,8 @@
  * The inside of the house: a cutaway bamboo room on stilts, its things set round a
  * hearth. What each thing is and where it leads is decided in `lib/village`.
  */
-import { G, smallPieces } from "./guyue";
-import { kit, rng, type Colour, type Kit } from "./voxels";
+import { G } from "./guyue";
+import { kit, rng, smallPieces, type Colour, type Kit } from "./voxels";
 
 const FG = "#e8e2d4";
 const C = {

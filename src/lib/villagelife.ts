@@ -7,7 +7,7 @@
 import type { AgendaConfig } from "@/lib/agenda";
 import type { MealsConfig } from "@/lib/meals";
 import { atWork, inSpan, mealsFrom, type RoutineConfig } from "@/lib/routine";
-import { kitchenSteams } from "@/lib/village";
+import { HOUSE_PLACES, VILLAGE_PLACES, kitchenSteams } from "@/lib/village";
 
 export type Cell = readonly [x: number, z: number];
 
@@ -38,17 +38,6 @@ export type Doing =
   | "asleep"
   | "meal"
   | "stroll";
-
-export interface Life {
-  doing: Doing;
-  /** Where he is, seen from the square and from inside the house. Several spots
-   *  are a stroll between them; null is out of sight. */
-  village: readonly Spot[] | null;
-  house: readonly Spot[] | null;
-}
-
-/** Facing the camera's diagonal. */
-const CAMERA = Math.PI / 4;
 
 /** How close an event has to be before he goes to wait for it. */
 export const EVENT_SOON_MIN = 60;
@@ -87,87 +76,6 @@ export function whatHeDoes(input: {
   return "stroll";
 }
 
-export function lifeOf(doing: Doing): Life {
-  const at = (village: Life["village"], house: Life["house"]): Life => ({
-    doing,
-    village,
-    house,
-  });
-  switch (doing) {
-    case "locked":
-      return at(
-        [{ cell: [-1, 4], pose: "sit", face: CAMERA }],
-        [{ cell: [-1, 0], pose: "sit", face: CAMERA }],
-      );
-    case "work":
-      return at(null, null);
-    case "event":
-      return at(
-        [{ cell: [2, 9], pose: "stand", face: 0.35 }],
-        [{ cell: [-7, -2], pose: "stand", face: 0.9 }],
-      );
-    case "training":
-      return at(
-        [{ cell: [-8, 6], pose: "forms", face: CAMERA }],
-        [{ cell: [-4, -4], pose: "lift", face: CAMERA }],
-      );
-    case "asleep":
-      return at(null, [{ cell: [-4.7, 3.5], pose: "sleep" }]);
-    case "meal":
-      return at(
-        [{ cell: [7, 5], pose: "stand", face: 0.3 }],
-        [{ cell: [5, -4], pose: "cook", face: 2.5 }],
-      );
-    case "stroll":
-      return at(
-        [
-          { cell: [-1, 4], pose: "stand", face: 1.2 },
-          { cell: [5, 5], pose: "stand", face: CAMERA },
-          { cell: [2, -4], pose: "read", face: CAMERA },
-          { cell: [-6, 1], pose: "stand", face: 0.8 },
-        ],
-        [
-          { cell: [-4, 0], pose: "perch", face: CAMERA },
-          { cell: [0, -4], pose: "stand", face: Math.PI },
-        ],
-      );
-  }
-}
-
-/** Where he stands to use a place — in the open, never behind a roof. */
-const APPROACH: Record<string, Cell> = {
-  house: [7, 5],
-  sea: [-1, 4],
-  gu: [7, -5],
-  library: [0, -6],
-  parlour: [-6, 1],
-  board: [2, -4],
-  post: [-1, 8],
-  counting: [4, -7],
-  array: [-5, 5],
-  shrine: [-7, -3],
-  gate: [2, 9],
-  training: [-4, -4],
-  kitchen: [5, -4],
-  bed: [-3, 3],
-  desk: [-5, 0],
-  todo: [-5, 1],
-  tray: [0, 3],
-  chest: [3, 3],
-  door: [-7, -2],
-};
-
-export const approach = (id: string): Cell | null => APPROACH[id] ?? null;
-
-/** Where he goes out of sight, and comes back from. */
-export function wayOut(
-  world: "village" | "house",
-  doing: Doing | undefined,
-): Cell {
-  if (world === "house") return doing === "work" ? [-7, -2] : [-3, 2];
-  return doing === "work" ? [2, 10] : [7, 5];
-}
-
 // --- where you left him ---------------------------------------------------------------
 
 /** Opening a page from the village notes the place, so coming back finds him there.
@@ -182,8 +90,8 @@ export interface LeftAt {
 export function parseLeft(raw: string | null): LeftAt | null {
   if (!raw) return null;
   const [where, id] = raw.split(":");
-  if ((where !== "village" && where !== "house") || !id || !approach(id))
-    return null;
-  return { where, id };
+  if (where !== "village" && where !== "house") return null;
+  const places = where === "house" ? HOUSE_PLACES : VILLAGE_PLACES;
+  return places.some((p) => p.id === id) ? { where, id } : null;
 }
 export const formatLeft = (l: LeftAt) => `${l.where}:${l.id}`;

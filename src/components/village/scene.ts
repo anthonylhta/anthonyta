@@ -17,10 +17,8 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import {
-  HOUSE_PLACES,
   LOOKS,
   VILLAGE_HALF,
-  VILLAGE_PLACES,
   shrinePlaces,
   type Place,
   type ShrineState,
@@ -37,9 +35,8 @@ import {
   ringGain,
   type FineVox,
 } from "./shrine";
-import { buildVillage } from "./guyue";
-import { addHearthLight, addHorizon, addLamps } from "./guyuelights";
-import { buildHouse } from "./house";
+import { VILLAGE_AT, placeRank } from "@/lib/villageplace";
+import { SETTINGS } from "./settings";
 import { createSky } from "./skyrig";
 import { kit, rng, type Glow, type Kit, type Vox } from "./voxels";
 import { houseGround, squareGround, type Walk } from "./walk";
@@ -142,6 +139,8 @@ export function createVillageScene(
   opts: SceneOptions,
 ): VillageScene {
   const look = LOOKS[opts.rank];
+  const place = VILLAGE_AT[placeRank(opts.rank)];
+  const setting = SETTINGS[placeRank(opts.rank)];
   const font = opts.fontFamily;
   const size = () => ({
     w: Math.max(1, host.clientWidth),
@@ -271,14 +270,17 @@ export function createVillageScene(
     fine.forEach((v) => grow(v.t, v.x, v.y, v.z, v.s));
   };
 
-  const village = makeWorld(VILLAGE_PLACES, new THREE.Vector3(0, 1.2, 0));
-  const house = makeWorld(HOUSE_PLACES, new THREE.Vector3(-0.3, 1.2, -0.3));
-  const villageKit = buildVillage(look.essence);
-  const houseKit = buildHouse(look.essence);
+  const village = makeWorld(place.square, new THREE.Vector3(0, 1.2, 0));
+  const house = makeWorld(
+    place.house,
+    new THREE.Vector3(...setting.view.middle),
+  );
+  const villageKit = setting.buildSquare(look.essence);
+  const houseKit = setting.buildHouse(look.essence);
   realise(village, villageKit);
   realise(house, houseKit);
-  const squareWalk = squareGround(villageKit);
-  const houseWalk = houseGround(houseKit);
+  const squareWalk = squareGround(villageKit, place.squareArea);
+  const houseWalk = houseGround(houseKit, place.houseArea);
   // the shrine: still and calm — a cool light from above, no markers, no names
   const SHRINE_ACCENT = "#9ec3e0";
   const shrine = makeWorld(
@@ -338,8 +340,7 @@ export function createVillageScene(
   const poolLight = new THREE.PointLight(look.essence, 10, 13, 1.6);
   poolLight.position.set(0, 1.4, 0);
   village.scene.add(hemi, sun, poolLight);
-  const moveHorizon = addHorizon(village.scene, rng(9));
-  const setLamps = addLamps(village.scene);
+  const lightSquare = setting.lightSquare(village.scene, poolLight);
   // house light: a dim room, window daylight, the stove and the lamp
   const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
   const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
@@ -356,13 +357,13 @@ export function createVillageScene(
       far: 60,
     });
     hSun.shadow.bias = -0.0008;
-    lamp.position.set(-7 * V, 4 * V, 1 * V);
+    lamp.position.fromArray(setting.lamp).multiplyScalar(V);
     house.scene.add(hHemi, hSun, lamp);
   }
   const stove = new THREE.PointLight("#f5a524", 3, 5, 1.6);
-  stove.position.set(6 * V, 1.5 * V, -4 * V);
+  stove.position.fromArray(setting.stove).multiplyScalar(V);
   house.scene.add(stove);
-  const setHearth = addHearthLight(house.scene);
+  const lightHouse = setting.lightHouse(house.scene, hSun);
 
   const skyRandom = rng(77);
   const sky = createSky({
@@ -586,11 +587,13 @@ export function createVillageScene(
     composer.setSize(w, h);
     bloom.resolution.set(w, h);
     const a = w / h;
-    const f0 = current === village ? 23.5 : current === shrine ? 13 : 17;
+    const f0 =
+      current === village ? 23.5 : current === shrine ? 13 : setting.view.tall;
     // the title card sits above the scene: widen a touch and slide the scene
     // down under it
     // a phone fits the land's width instead: nothing is cut off at the sides
-    const wide = current === village ? 18.6 : current === shrine ? 14 : 12.6;
+    const wide =
+      current === village ? 18.6 : current === shrine ? 14 : setting.view.wide;
     const narrow = f0 * 1.14 * a < wide;
     const f = narrow ? wide / a : f0 * 1.14;
     const s = f * (narrow ? 0.03 : 0.075);
@@ -701,6 +704,7 @@ export function createVillageScene(
     return { where, scene, group, places, bounds, walk };
   };
   const walker = createWalker({
+    place,
     rank: opts.rank,
     essence: look.essence,
     voxel: V,
@@ -837,10 +841,9 @@ export function createVillageScene(
       walker.frame(dt, t, { night: sky.night, rain: sky.raining });
     nameNearby();
     dimHome();
-    const dark = !!homeDark;
-    moveHorizon(camera, sky.night);
-    setLamps(sky.night, dark);
-    setHearth(sky.night, t, dark);
+    const moment = { camera, night: sky.night, t, dark: !!homeDark };
+    lightSquare(moment);
+    lightHouse(moment);
     const g = w.glow;
     if (g.fall) {
       // the falls: a ripple running down each column
@@ -933,9 +936,9 @@ export function createVillageScene(
     smoke.forEach((s) => {
       const k = (s.userData.phase + t * 0.15) % 1;
       s.position.set(
-        9 * V + Math.sin(k * 4 + s.userData.phase * 9) * 0.2,
-        village.group.position.y + 10.2 * V + k * 3,
-        1 * V,
+        setting.chimney[0] * V + Math.sin(k * 4 + s.userData.phase * 9) * 0.2,
+        village.group.position.y + setting.chimney[1] * V + k * 3,
+        setting.chimney[2] * V,
       );
       s.material.opacity = Math.sin(k * Math.PI) * 0.35;
       s.scale.setScalar(0.6 + k * 1.4);
@@ -943,9 +946,9 @@ export function createVillageScene(
     steam.forEach((s) => {
       const k = (s.userData.phase + t * 0.22) % 1;
       s.position.set(
-        6 * V + Math.sin(k * 5 + s.userData.phase * 9) * 0.1,
-        3.6 * V + k * 2,
-        -5.5 * V,
+        setting.pot[0] * V + Math.sin(k * 5 + s.userData.phase * 9) * 0.1,
+        setting.pot[1] * V + k * 2,
+        setting.pot[2] * V,
       );
       s.material.opacity = steaming ? Math.sin(k * Math.PI) * 0.45 : 0;
     });

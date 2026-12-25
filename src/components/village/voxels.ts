@@ -78,3 +78,9 @@ export function kit(r: Rng) {
   };
 }
 export type Kit = ReturnType<typeof kit>;
+
+/** Small lit solids (rope, leaves, people), finer than a voxel. */
+export const smallPieces =
+  (K: Kit) =>
+  (x: number, y: number, z: number, c: string, s = 0.5) =>
+    K.glow("flower", x, y, z, c, null, s);

@@ -179,14 +179,15 @@ describe("agendaWall", () => {
 describe("rankWall", () => {
   it("names the tier and the shade", () => {
     expect(
-      rankWall({ rank: 1, shade: "black green" }).map((l) => l.text),
+      rankWall({ place: "gu yue", rank: 1, shade: "black green" }).map(
+        (l) => l.text,
+      ),
     ).toEqual(["gu yue", "rank 1 · green copper", "black green"]);
   });
   it("says so when there is no seal", () => {
-    expect(rankWall({ rank: null, shade: null }).map((l) => l.text)).toEqual([
-      "gu yue",
-      "no seal yet",
-    ]);
+    expect(
+      rankWall({ place: "gu yue", rank: null, shade: null }).map((l) => l.text),
+    ).toEqual(["gu yue", "no seal yet"]);
   });
 });
 
