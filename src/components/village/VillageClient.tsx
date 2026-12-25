@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useVault } from "@/app/files/useVault";
 import { MeSealed } from "@/components/MeSealed";
@@ -15,6 +22,7 @@ import { RoutineHours } from "./RoutineHours";
 import { useCircleRead } from "./useCircleRead";
 import { setVillageHome, useVillageHome } from "./useVillageHome";
 import {
+  LOOKS,
   agendaWall,
   kitchenSteams,
   lanternLit,
@@ -130,16 +138,23 @@ export function VillageClient({
       }),
     [agendaStatus, agenda.cfg, today, now, agenda.seqAlarm],
   );
-  const rank = villageRank(glance?.rank);
+  // The place is the current rank's. Looking back shows the last one left behind,
+  // in its own colours, until the page is opened again.
+  const rankNow = villageRank(glance?.rank);
+  const [lookingBack, setLookingBack] = useState(false);
+  const canLookBack = placeRank(rankNow) > 1;
+  const rank = lookingBack && canLookBack ? 1 : rankNow;
   const place = VILLAGE_AT[placeRank(rank)];
   const rightWall = useMemo(
     () =>
-      rankWall({
-        place: place.wall,
-        rank: glance?.rank ?? null,
-        shade: rankWord,
-      }),
-    [glance, rankWord, place],
+      rank === rankNow
+        ? rankWall({
+            place: place.wall,
+            rank: glance?.rank ?? null,
+            shade: rankWord,
+          })
+        : rankWall({ place: place.wall, rank, shade: null }),
+    [glance, rankWord, rank, rankNow, place],
   );
   const lantern = lanternLit(todo.cfg);
   const steam = kitchenSteams(meals.cfg, today, now, mealsFrom(routine.cfg));
@@ -181,7 +196,8 @@ export function VillageClient({
   // --- the scene ---
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<VillageScene | null>(null);
-  const [ready, setReady] = useState(false);
+  // counts the scenes built, so each new one is told everything again
+  const [ready, setReady] = useState(0);
   const [failed, setFailed] = useState(false);
   const [where, setWhere] = useState<Where>("village");
   const [hovered, setHovered] = useState<string | null>(null);
@@ -240,7 +256,7 @@ export function VillageClient({
           onWhere: setWhere,
         });
         sceneRef.current = scene;
-        setReady(true);
+        setReady((n) => n + 1);
       } catch (err) {
         // no WebGL (or a driver that refuses it): the place list still works
         console.error("[village] scene failed:", err);
@@ -305,7 +321,14 @@ export function VillageClient({
         : `${place.name} · click a place`;
 
   return (
-    <>
+    <div
+      className="contents"
+      style={
+        lookingBack
+          ? ({ "--essence": LOOKS[rank].essence } as CSSProperties)
+          : undefined
+      }
+    >
       <div ref={hostRef} className="absolute inset-0" />
 
       {/* the title card — the me-block, set over the scene */}
@@ -388,6 +411,20 @@ export function VillageClient({
                 </span>
               </button>
             ))}
+            {canLookBack && where === "village" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setListOpen(false);
+                  setLookingBack(!lookingBack);
+                }}
+                className="w-full border-t border-hairline px-2.5 py-1 text-left text-muted hover:text-(--essence) max-sm:py-2"
+              >
+                {lookingBack
+                  ? `return · ${VILLAGE_AT[placeRank(rankNow)].name}`
+                  : `look back · ${VILLAGE_AT[1].name}`}
+              </button>
+            )}
           </div>
         </nav>
 
@@ -420,7 +457,7 @@ export function VillageClient({
           </button>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
