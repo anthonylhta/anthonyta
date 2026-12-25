@@ -31,6 +31,7 @@ import {
   type VillageWhere,
   type WallLine,
 } from "@/lib/village";
+import type { Doing, LeftAt } from "@/lib/villagelife";
 import { frameDue, type SkyLook } from "@/lib/villagesky";
 import {
   SHRINE_BG,
@@ -40,6 +41,8 @@ import {
   type FineVox,
 } from "./shrine";
 import { createSky } from "./skyrig";
+import { houseGround, squareGround, type Walk } from "./walk";
+import { createWalker, type Stage } from "./walker";
 
 export type Where = VillageWhere;
 
@@ -49,7 +52,9 @@ export interface SceneOptions {
   fontFamily: string;
   /** prefers-reduced-motion: the scene holds still (no bob, no drift). */
   reducedMotion: boolean;
-  /** A place was clicked (in the scene). */
+  /** Where he was left, when this is a way back from a page. */
+  leftAt: LeftAt | null;
+  /** A place was clicked in the scene, and the figure has walked to it. */
   onPick: (place: Place) => void;
   /** The pointer is over a place, or nothing. */
   onHover: (id: string | null) => void;
@@ -62,6 +67,8 @@ export interface VillageScene {
   setSignals: (s: { lantern: boolean; steam: boolean }) => void;
   /** The hour and the weather outside: a `YYYY-MM-DD` day, a fractional hour. */
   setSky: (day: string, hour: number, look: SkyLook) => void;
+  /** What the figure is doing; null until that is known. */
+  setDoing: (d: Doing | null) => void;
   /** What the shrine's platform carries — redrawn whole on every call; `null`
    *  draws it empty (locked, or nothing sealed). */
   setShrine: (s: ShrineState | null) => void;
@@ -247,7 +254,7 @@ function building(
 
 // --- the village -------------------------------------------------------------------------
 
-function buildVillage(rank: VillageRank): Kit {
+export function buildVillage(rank: VillageRank): Kit {
   const r = rng(3);
   const K = kit(r);
   const L = LOOKS[rank];
@@ -487,7 +494,7 @@ function buildVillage(rank: VillageRank): Kit {
 
 // --- your house (a cutaway room) ---------------------------------------------------------
 
-function buildHouse(rank: VillageRank): Kit {
+export function buildHouse(rank: VillageRank): Kit {
   const r = rng(11);
   const K = kit(r);
   const essence = LOOKS[rank].essence;
@@ -793,8 +800,12 @@ export function createVillageScene(
 
   const village = makeWorld(VILLAGE_PLACES, new THREE.Vector3(0, 1.2, 0));
   const house = makeWorld(HOUSE_PLACES, new THREE.Vector3(-0.3, 1.2, -0.3));
-  realise(village, buildVillage(opts.rank));
-  realise(house, buildHouse(opts.rank));
+  const villageKit = buildVillage(opts.rank);
+  const houseKit = buildHouse(opts.rank);
+  realise(village, villageKit);
+  realise(house, houseKit);
+  const squareWalk = squareGround(villageKit, look.half);
+  const houseWalk = houseGround(houseKit);
   // the shrine: still and calm — a cool light from above, no markers, no names
   const SHRINE_ACCENT = "#9ec3e0";
   const shrine = makeWorld(
@@ -857,6 +868,7 @@ export function createVillageScene(
   // house light: a dim room, window daylight, the stove and the lamp
   const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
   const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
+  const lamp = new THREE.PointLight("#ffd27a", 3, 5, 1.6);
   {
     hSun.position.set(-1, 10, 14);
     hSun.castShadow = true;
@@ -869,7 +881,6 @@ export function createVillageScene(
       far: 60,
     });
     hSun.shadow.bias = -0.0008;
-    const lamp = new THREE.PointLight("#ffd27a", 3, 5, 1.6);
     lamp.position.set(-7 * V, 4 * V, 1 * V);
     house.scene.add(hHemi, hSun, lamp);
   }
@@ -1195,14 +1206,67 @@ export function createVillageScene(
       h: r.height,
     };
   };
-  const pickAt = (ev: PointerEvent | MouseEvent): string | null => {
+  const voxAt = (ev: PointerEvent | MouseEvent): Vox | null => {
     const p = local(ev);
     ndc.set((p.x / p.w) * 2 - 1, -(p.y / p.h) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(current.pickables, false)[0];
     if (!hit || hit.instanceId === undefined) return null;
     const list = (hit.object as THREE.InstancedMesh).userData.list as Vox[];
-    return list[hit.instanceId]?.t ?? null;
+    return list[hit.instanceId] ?? null;
+  };
+  const pickAt = (ev: PointerEvent | MouseEvent) => voxAt(ev)?.t ?? null;
+
+  // --- the figure ---
+  const stage = (): Stage => {
+    const { scene, group, places, bounds } = current;
+    const where: Where =
+      current === house ? "house" : current === shrine ? "shrine" : "village";
+    const walk: Walk | null =
+      where === "house" ? houseWalk : where === "shrine" ? null : squareWalk;
+    return { where, scene, group, places, bounds, walk };
+  };
+  const walker = createWalker({
+    rank: opts.rank,
+    essence: look.essence,
+    voxel: V,
+    still: opts.reducedMotion,
+    stage,
+    onArrive: opts.onPick,
+  });
+  let nearby: string | null = null;
+  /** The name of the place he's standing at says which key opens it. */
+  const nameNearby = () => {
+    if (walker.nearby === nearby) return;
+    nearby = walker.nearby;
+    for (const world of [village, house])
+      for (const m of world.markers) {
+        const p = world.places.find((q) => q.id === m.id);
+        if (!p) continue;
+        m.label.textContent = m.id === nearby ? `${p.name} · E` : p.name;
+        m.w = 0;
+      }
+  };
+  let homeDark: boolean | null = null;
+  /** Nobody up at home: its windows and the bedside lamp go out. */
+  const dimHome = () => {
+    if (walker.homeDark === homeDark) return;
+    homeDark = walker.homeDark;
+    const panes = village.glow.window;
+    if (panes) {
+      (panes.userData.list as Glow[]).forEach((v, i) =>
+        panes.setColorAt(
+          i,
+          tmpC.set(v.c).multiplyScalar(homeDark && v.t === "house" ? 0.12 : 1),
+        ),
+      );
+      if (panes.instanceColor) panes.instanceColor.needsUpdate = true;
+    }
+    lamp.intensity = homeDark ? 0.15 : 3;
+    if (house.glow.lamp)
+      (house.glow.lamp.material as THREE.MeshBasicMaterial).color.setScalar(
+        homeDark ? 0.12 : GAIN.lamp,
+      );
   };
 
   const go = (where: Where) => {
@@ -1215,6 +1279,7 @@ export function createVillageScene(
     zoomTarget = 1.6;
     fade.style.opacity = "1";
     window.setTimeout(() => {
+      const from = stage().where;
       current = target;
       renderPass.scene = current.scene;
       camera.zoom = 1.25;
@@ -1222,6 +1287,7 @@ export function createVillageScene(
       frame();
       fade.style.opacity = "0";
       switching = false;
+      walker.enter(from);
       opts.onWhere(where);
     }, 280);
   };
@@ -1239,22 +1305,30 @@ export function createVillageScene(
   };
   const onLeave = () => setHover(null, null);
   const onClick = (ev: MouseEvent) => {
-    const id = pickAt(ev);
-    const p = id ? current.places.find((q) => q.id === id) : undefined;
-    if (p) opts.onPick(p);
+    if (switching) return;
+    touch();
+    const v = voxAt(ev);
+    const p = v?.t ? current.places.find((q) => q.id === v.t) : undefined;
+    if (p) walker.visit(p);
+    else if (v) walker.strollTo([v.x, v.z]);
   };
   // hold Alt to see every name at once
   const onKeyDown = (e: KeyboardEvent) => {
     touch();
+    if (!switching) walker.key(e, true);
     if (e.key === "Alt") {
       e.preventDefault();
       showAll = true;
     }
   };
   const onKeyUp = (e: KeyboardEvent) => {
+    walker.key(e, false);
     if (e.key === "Alt") showAll = false;
   };
-  const onBlur = () => (showAll = false);
+  const onBlur = () => {
+    showAll = false;
+    walker.dropKeys();
+  };
   renderer.domElement.addEventListener("pointermove", onMove);
   renderer.domElement.addEventListener("pointerleave", onLeave);
   renderer.domElement.addEventListener("click", onClick);
@@ -1285,6 +1359,10 @@ export function createVillageScene(
     shrine.group.position.y = Math.sin(t * 0.35) * 0.1;
 
     sky.frame(dt);
+    if (!switching)
+      walker.frame(dt, t, { night: sky.night, rain: sky.raining });
+    nameNearby();
+    dimHome();
     const g = w.glow;
     if (g.pool) {
       const list = g.pool.userData.list as Vox[];
@@ -1422,7 +1500,15 @@ export function createVillageScene(
           ),
         );
         m.label.style.opacity = String(
-          hot ? 0 : showAll ? 0.9 : active ? 0.9 * near : 0,
+          m.id === nearby
+            ? 1
+            : hot
+              ? 0
+              : showAll
+                ? 0.9
+                : active
+                  ? 0.9 * near
+                  : 0,
         );
       }
     }
@@ -1459,6 +1545,16 @@ export function createVillageScene(
     run();
   };
   document.addEventListener("visibilitychange", onVisibility);
+  if (opts.leftAt) {
+    if (opts.leftAt.where === "house") {
+      current = house;
+      renderPass.scene = house.scene;
+      frame();
+      walker.enter(null);
+      opts.onWhere("house");
+    }
+    walker.leftAt(opts.leftAt.id);
+  }
   run();
 
   return {
@@ -1471,12 +1567,14 @@ export function createVillageScene(
     setShrine(s) {
       drawShrine(s);
       if (current === shrine) setHover(null, null);
+      walker.setPlatform(s && { open: s.open });
     },
     setSignals(s) {
       lantern = s.lantern;
       steaming = s.steam;
     },
     setSky: sky.set,
+    setDoing: walker.setDoing,
     highlight(id) {
       touch();
       if (!switching) setHover(id, null);
@@ -1500,6 +1598,7 @@ export function createVillageScene(
           if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
           else mat?.dispose();
         });
+      walker.dispose();
       sky.dispose();
       left.wall.tex.dispose();
       right.wall.tex.dispose();

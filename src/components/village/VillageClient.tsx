@@ -11,6 +11,7 @@ import { useRoutine } from "@/components/useRoutine";
 import { useTodo } from "@/components/useTodo";
 import { sydneyToday } from "@/lib/fin";
 import type { RiQuote } from "@/lib/quotes";
+import { RoutineHours } from "./RoutineHours";
 import { useCircleRead } from "./useCircleRead";
 import { setVillageHome, useVillageHome } from "./useVillageHome";
 import {
@@ -27,6 +28,7 @@ import {
   type Place,
 } from "@/lib/village";
 import { mealsFrom } from "@/lib/routine";
+import { LEFT_KEY, formatLeft, parseLeft, whatHeDoes } from "@/lib/villagelife";
 import { clockHour, skyLook } from "@/lib/villagesky";
 import type { VillageScene, Where } from "./scene";
 
@@ -136,6 +138,26 @@ export function VillageClient({
   const lantern = lanternLit(todo.cfg);
   const steam = kitchenSteams(meals.cfg, today, now, mealsFrom(routine.cfg));
 
+  // what the figure is doing — nothing until every reader has answered, so he
+  // isn't put somewhere on half the facts and moved a second later
+  const locked = vault.status !== "unlocked";
+  const answered = locked
+    ? vault.status !== "loading"
+    : (routine.cfg !== null || routine.dataErr !== null) &&
+      (meals.cfg !== null || meals.dataErr !== null) &&
+      agenda.status !== "loading";
+  const doing =
+    now === null || !answered
+      ? null
+      : whatHeDoes({
+          locked,
+          today,
+          now,
+          routine: routine.cfg,
+          agenda: agenda.cfg,
+          meals: meals.cfg,
+        });
+
   // the shrine reads the sealed document; the money rider stays closed
   const aperture = useApertureDoc(offline, { fin: false });
   const circle = useCircleRead(aperture.doc, aperture.openItem);
@@ -168,7 +190,15 @@ export function VillageClient({
     if (p.kind === "enter") return go(p.to ?? "house");
     if (p.kind === "exit") return go("village");
     if (p.kind === "look") return; // read on hover; nothing to open (yet)
-    if (p.href) router.push(p.href);
+    if (!p.href) return;
+    if (where !== "shrine") {
+      try {
+        sessionStorage.setItem(LEFT_KEY, formatLeft({ where, id: p.id }));
+      } catch {
+        // storage refused: he just won't be waiting there
+      }
+    }
+    router.push(p.href);
   };
 
   // the scene's click handler is bound once, at creation; an effect event always
@@ -187,7 +217,15 @@ export function VillageClient({
         await document.fonts.load(`54px ${pixelFont}`).catch(() => undefined);
         const { createVillageScene } = await import("./scene");
         if (cancelled) return;
+        let left: string | null = null;
+        try {
+          left = sessionStorage.getItem(LEFT_KEY);
+          sessionStorage.removeItem(LEFT_KEY);
+        } catch {
+          // storage refused: he starts wherever his day has him
+        }
         scene = createVillageScene(host, {
+          leftAt: parseLeft(left),
           rank,
           fontFamily: pixelFont,
           reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -221,6 +259,9 @@ export function VillageClient({
   useEffect(() => {
     if (ready) sceneRef.current?.setSignals({ lantern, steam });
   }, [ready, lantern, steam]);
+  useEffect(() => {
+    if (ready) sceneRef.current?.setDoing(doing);
+  }, [ready, doing]);
   useEffect(() => {
     if (ready) sceneRef.current?.setShrine(shrine);
   }, [ready, shrine]);
@@ -287,61 +328,74 @@ export function VillageClient({
         </button>
       )}
 
-      <nav
-        aria-label={
-          where === "house"
-            ? "your house"
-            : where === "shrine"
-              ? "the mind shrine"
-              : "the village"
-        }
-        className="absolute bottom-4 left-4 min-w-[270px] border border-hairline bg-bg/75 text-xs"
-      >
-        <p className="border-b border-hairline px-2.5 py-1.5 text-[11px] text-muted">
-          {heading}
-        </p>
-        {places.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => activate(p)}
-            onMouseEnter={() => sceneRef.current?.highlight(p.id)}
-            onMouseLeave={() => sceneRef.current?.highlight(null)}
-            onFocus={() => sceneRef.current?.highlight(p.id)}
-            onBlur={() => sceneRef.current?.highlight(null)}
-            className={`flex w-full justify-between gap-4 px-2.5 py-0.5 text-left text-fg ${
-              hovered === p.id
-                ? "bg-[color-mix(in_srgb,var(--essence)_12%,transparent)]"
-                : ""
-            }`}
-          >
-            <span>{p.name}</span>
-            <span
-              className={hovered === p.id ? "text-(--essence)" : "text-muted"}
+      {/* side by side on a screen with room; on a phone the list sits over the notes */}
+      <div className="pointer-events-none absolute inset-x-4 bottom-4 flex items-end justify-between gap-2 *:pointer-events-auto max-sm:flex-col max-sm:items-start">
+        <nav
+          aria-label={
+            where === "house"
+              ? "your house"
+              : where === "shrine"
+                ? "the mind shrine"
+                : "the village"
+          }
+          className="min-w-[270px] border border-hairline bg-bg/75 text-xs"
+        >
+          <p className="border-b border-hairline px-2.5 py-1.5 text-[11px] text-muted">
+            {heading}
+          </p>
+          {places.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => activate(p)}
+              onMouseEnter={() => sceneRef.current?.highlight(p.id)}
+              onMouseLeave={() => sceneRef.current?.highlight(null)}
+              onFocus={() => sceneRef.current?.highlight(p.id)}
+              onBlur={() => sceneRef.current?.highlight(null)}
+              className={`flex w-full justify-between gap-4 px-2.5 py-0.5 text-left text-fg ${
+                hovered === p.id
+                  ? "bg-[color-mix(in_srgb,var(--essence)_12%,transparent)]"
+                  : ""
+              }`}
             >
-              {p.hint}
+              <span>{p.name}</span>
+              <span
+                className={hovered === p.id ? "text-(--essence)" : "text-muted"}
+              >
+                {p.hint}
+              </span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="text-right text-[11px] leading-relaxed text-muted max-sm:flex max-sm:flex-wrap max-sm:gap-x-4">
+          {failed ? (
+            <p>the scene couldn&apos;t start here — the list still works</p>
+          ) : (
+            <>
+              {where !== "shrine" && (
+                <p className="max-sm:hidden">
+                  click the ground or wasd to walk · e to open
+                </p>
+              )}
+              <p className="max-sm:hidden">
+                names show near the cursor · hold alt for all
+              </p>
+            </>
+          )}
+          <RoutineHours routine={routine} today={today} />
+          <button
+            type="button"
+            onClick={() => setVillageHome(!launch)}
+            className="hover:text-amber"
+            title="only this device, only when the installed app starts"
+          >
+            app opens here:{" "}
+            <span className={launch ? "text-fg" : ""}>
+              {launch ? "on" : "off"}
             </span>
           </button>
-        ))}
-      </nav>
-
-      <div className="absolute bottom-4 right-4 text-right text-[11px] leading-relaxed text-muted">
-        {failed ? (
-          <p>the scene couldn&apos;t start here — the list still works</p>
-        ) : (
-          <p>names show near the cursor · hold alt for all</p>
-        )}
-        <button
-          type="button"
-          onClick={() => setVillageHome(!launch)}
-          className="hover:text-amber"
-          title="only this device, only when the installed app starts"
-        >
-          app opens here:{" "}
-          <span className={launch ? "text-fg" : ""}>
-            {launch ? "on" : "off"}
-          </span>
-        </button>
+        </div>
       </div>
     </>
   );
