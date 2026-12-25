@@ -11,7 +11,7 @@
  *   summary: one-line TL;DR        ← headline (optional; hidden when absent)
  *   ---
  *   # Day planner                  ← the schedule/tasks spine
- *   - [x] 15:00 - 23:00 Work       ← checkbox = state; optional leading time/range
+ *   - [x] 09:00 - 17:00 Work       ← checkbox = state; optional leading time/range
  *   # Journal                      ← free prose; first line shown muted
  *   got up around 12 …
  *
@@ -21,7 +21,7 @@
 
 export interface PlannerItem {
   done: boolean;
-  /** "15:00–23:00" / "15:00" / null — a leading time or range, if written. */
+  /** "09:00–17:00" / "15:00" / null — a leading time or range, if written. */
   time: string | null;
   text: string;
 }
