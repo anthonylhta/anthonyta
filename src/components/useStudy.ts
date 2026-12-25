@@ -111,9 +111,10 @@ export function useStudy(offline: boolean): Study {
   async function putConfig(
     next: StudyConfig,
     existed: boolean,
-  ): Promise<"ok" | "conflict" | "failed"> {
+  ): Promise<StudyConfig | "conflict" | "failed"> {
     // Bump the sealed write counter (58b); prior = the newer of loaded state
-    // and next itself (a 409-dance rebuild carries the fresher seq).
+    // and next itself (a 409-dance rebuild carries the fresher seq). What was
+    // written goes back to the caller to keep, so the next save counts on from it.
     next = { ...next, seq: Math.max(nextSeq(cfg ?? {}), nextSeq(next)) };
     const bytes = new TextEncoder().encode(JSON.stringify(next));
     const sealed = await vault.sealItem(
@@ -131,7 +132,7 @@ export function useStudy(offline: boolean): Study {
     });
     if (res.status === 409) return "conflict";
     if (res.ok) rememberSavedSeq("study", next);
-    return res.ok ? "ok" : "failed";
+    return res.ok ? next : "failed";
   }
 
   async function fetchConfigFresh(): Promise<StudyConfig> {
@@ -164,8 +165,8 @@ export function useStudy(offline: boolean): Study {
         if (next === base) return false;
         result = await putConfig(next, true);
       }
-      if (result !== "ok") return false;
-      setCfg(next);
+      if (typeof result === "string") return false;
+      setCfg(result);
       setConfigExisted(true);
       return true;
     } catch {
