@@ -4,6 +4,7 @@
  * him above, and a low step (the house's plinth, the pavilion's base) can be
  * climbed. Pure, so every place's reachability is testable without WebGL.
  */
+import { VILLAGE_HALF } from "@/lib/village";
 import type { Cell } from "@/lib/villagelife";
 
 export interface Ground {
@@ -116,8 +117,12 @@ function makeWalk(
   return { at, nearest, path };
 }
 
-export const squareGround = (K: Ground, half: number) =>
-  makeWalk(K, { x: [-half, half - 1], z: [-half, half - 1] }, true);
+export const squareGround = (K: Ground) =>
+  makeWalk(
+    K,
+    { x: [-VILLAGE_HALF, VILLAGE_HALF], z: [-VILLAGE_HALF, VILLAGE_HALF] },
+    true,
+  );
 
 export const houseGround = (K: Ground) =>
   makeWalk(K, { x: [-7, 6], z: [-6, 5] }, false);

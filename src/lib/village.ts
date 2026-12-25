@@ -2,8 +2,7 @@
  * The village — the owner's desktop home drawn as a voxel diorama (/village).
  *
  * Everything here is plain data and pure functions: which places exist and where
- * they lead, how the rank changes the LOOK of the land (never what it lets you
- * reach), and the words the two aperture walls carry. The three.js scene draws
+ * they lead, how the rank colours the land (never what it lets you reach), and the words the two aperture walls carry. The three.js scene draws
  * what this module decides; nothing in here touches the DOM or WebGL, so the
  * decisions are testable without a browser.
  */
@@ -25,26 +24,21 @@ import type { TodoConfig } from "@/lib/todo";
 
 // --- rank → look -----------------------------------------------------------------
 
-/** The five looks the land has. Rank changes how the village looks — its size,
- *  its trees, its roofs — and never which places it holds. */
+/** The mortal ranks' five colours. Rank tints the place — its water, its walls —
+ *  and never changes what it holds. */
 export type VillageRank = 1 | 2 | 3 | 4 | 5;
 
 /** A seal's rank as the village draws it: no seal reads as rank 1, and every
- *  rank past 5 (the immortal ranks) keeps rank 5's land — there is no sixth look. */
+ *  rank past 5 (the immortal ranks) keeps rank 5's colour — there is no sixth. */
 export function villageRank(rank: number | null | undefined): VillageRank {
   if (rank === null || rank === undefined || !Number.isFinite(rank)) return 1;
   return Math.min(5, Math.max(1, Math.floor(rank))) as VillageRank;
 }
 
+/** Half the land's width, in voxels. */
+export const VILLAGE_HALF = 12;
+
 export interface VillageLook {
-  /** Half the land's width, in voxels. */
-  half: number;
-  /** The essence pool's radius, in voxels. */
-  pool: number;
-  trees: number;
-  flowers: number;
-  /** Villagers on the roads (rank 3 up). */
-  folk: number;
   /** The colour the world glows in — the metal tier's canon colour. The me-block's
    *  stage shade (e.g. black green) is too dark to light a pool, so the land wears
    *  the tier's bright first shade instead. */
@@ -54,51 +48,11 @@ export interface VillageLook {
 }
 
 export const LOOKS: Record<VillageRank, VillageLook> = {
-  1: {
-    half: 12,
-    pool: 2.6,
-    trees: 4,
-    flowers: 10,
-    folk: 0,
-    essence: "#6fbf8f",
-    family: "green copper",
-  },
-  2: {
-    half: 13,
-    pool: 2.9,
-    trees: 7,
-    flowers: 22,
-    folk: 0,
-    essence: "#e0553f",
-    family: "red steel",
-  },
-  3: {
-    half: 14,
-    pool: 3.2,
-    trees: 10,
-    flowers: 36,
-    folk: 3,
-    essence: "#e9edef",
-    family: "white silver",
-  },
-  4: {
-    half: 15,
-    pool: 3.5,
-    trees: 13,
-    flowers: 52,
-    folk: 5,
-    essence: "#eed069",
-    family: "yellow gold",
-  },
-  5: {
-    half: 16,
-    pool: 3.8,
-    trees: 17,
-    flowers: 70,
-    folk: 8,
-    essence: "#9a6fd0",
-    family: "purple crystal",
-  },
+  1: { essence: "#6fbf8f", family: "green copper" },
+  2: { essence: "#e0553f", family: "red steel" },
+  3: { essence: "#e9edef", family: "white silver" },
+  4: { essence: "#eed069", family: "yellow gold" },
+  5: { essence: "#9a6fd0", family: "purple crystal" },
 };
 
 // --- places ------------------------------------------------------------------------
@@ -145,7 +99,7 @@ export const VILLAGE_PLACES: readonly Place[] = [
   },
   link("sea", "essence pool", "/aperture"),
   link("gu", "gu house", "/gu"),
-  link("library", "library pavilion", "/novels"),
+  link("library", "book tower", "/novels"),
   link("parlour", "mahjong parlour", "/riichi"),
   link("board", "notice board", "/reader"),
   link("post", "hiring post", "/jobs"),
@@ -431,7 +385,7 @@ export function rankWall(input: {
   rank: number | null;
   shade: string | null;
 }): WallLine[] {
-  const out: WallLine[] = [{ text: "the village", size: 84 }];
+  const out: WallLine[] = [{ text: "gu yue", size: 84 }];
   if (input.rank === null)
     return [...out, { text: "no seal yet", size: 50, tone: "muted" }];
   const r = villageRank(input.rank);

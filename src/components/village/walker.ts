@@ -124,10 +124,10 @@ export function createWalker(o: WalkerOptions): Walker {
   const ground = () => o.stage().walk;
   const indoors = () => o.stage().where === "house";
   const door = () =>
-    wayOut(indoors() ? "house" : "village", doing ?? undefined, o.rank);
+    wayOut(indoors() ? "house" : "village", doing ?? undefined);
   const spots = (): readonly Spot[] | null => {
     if (!doing) return null;
-    const life = lifeOf(doing, o.rank);
+    const life = lifeOf(doing);
     return indoors() ? life.house : life.village;
   };
 
@@ -272,7 +272,7 @@ export function createWalker(o: WalkerOptions): Walker {
   };
 
   const visit = (p: Place) => {
-    const cell = approach(p.id, o.rank);
+    const cell = approach(p.id);
     if (!ground() || !cell || o.still) return o.onArrive(p);
     steered = true;
     idle = 0;
@@ -332,7 +332,6 @@ export function createWalker(o: WalkerOptions): Walker {
             : from === "shrine"
               ? "shrine"
               : "house",
-          o.rank,
         ) ?? door();
       face = turn = stage.where === "house" ? Math.PI / 2 : 0;
       pose = "stand";
@@ -356,7 +355,7 @@ export function createWalker(o: WalkerOptions): Walker {
       ringLife = 1;
     },
     leftAt(id) {
-      const cell = approach(id, o.rank);
+      const cell = approach(id);
       const g = ground();
       if (!g || !cell) return;
       stop();
@@ -449,7 +448,7 @@ export function createWalker(o: WalkerOptions): Walker {
       if (!steered || !stage.walk || !man.group.visible) return;
       let least = NEAR;
       for (const p of stage.places) {
-        const c = approach(p.id, o.rank);
+        const c = approach(p.id);
         if (!c) continue;
         const d = Math.hypot(c[0] - x, c[1] - z);
         if (d < least) {

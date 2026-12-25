@@ -7,7 +7,7 @@
 import type { AgendaConfig } from "@/lib/agenda";
 import type { MealsConfig } from "@/lib/meals";
 import { atWork, inSpan, mealsFrom, type RoutineConfig } from "@/lib/routine";
-import { LOOKS, kitchenSteams, type VillageRank } from "@/lib/village";
+import { kitchenSteams } from "@/lib/village";
 
 export type Cell = readonly [x: number, z: number];
 
@@ -87,10 +87,7 @@ export function whatHeDoes(input: {
   return "stroll";
 }
 
-/** The gate's row, just inside its posts. */
-export const gateRow = (rank: VillageRank) => LOOKS[rank].half - 3;
-
-export function lifeOf(doing: Doing, rank: VillageRank): Life {
+export function lifeOf(doing: Doing): Life {
   const at = (village: Life["village"], house: Life["house"]): Life => ({
     doing,
     village,
@@ -99,36 +96,35 @@ export function lifeOf(doing: Doing, rank: VillageRank): Life {
   switch (doing) {
     case "locked":
       return at(
-        [{ cell: [3, 4], pose: "sit", face: CAMERA }],
+        [{ cell: [-1, 4], pose: "sit", face: CAMERA }],
         [{ cell: [-1, 0], pose: "sit", face: CAMERA }],
       );
     case "work":
       return at(null, null);
     case "event":
       return at(
-        [{ cell: [0, gateRow(rank) + 1], pose: "stand", face: 0.35 }],
+        [{ cell: [2, 9], pose: "stand", face: 0.35 }],
         [{ cell: [-7, -2], pose: "stand", face: 0.9 }],
       );
     case "training":
       return at(
-        // on the array; a bigger land's trees and gate hide its near side
-        [{ cell: rank === 1 ? [-9, 8] : [-7, 4], pose: "forms", face: CAMERA }],
+        [{ cell: [-8, 6], pose: "forms", face: CAMERA }],
         [{ cell: [-4, -4], pose: "lift", face: CAMERA }],
       );
     case "asleep":
       return at(null, [{ cell: [-4.7, 3.5], pose: "sleep" }]);
     case "meal":
       return at(
-        [{ cell: [8, 5], pose: "stand", face: 0.3 }],
+        [{ cell: [7, 5], pose: "stand", face: 0.3 }],
         [{ cell: [5, -4], pose: "cook", face: 2.5 }],
       );
     case "stroll":
       return at(
         [
-          { cell: [3, 5], pose: "stand", face: CAMERA },
-          { cell: [0, -4], pose: "read", face: CAMERA },
-          { cell: [-6, -1], pose: "stand", face: 0.8 },
-          { cell: [4, 8], pose: "stand", face: CAMERA },
+          { cell: [-1, 4], pose: "stand", face: 1.2 },
+          { cell: [5, 5], pose: "stand", face: CAMERA },
+          { cell: [2, -4], pose: "read", face: CAMERA },
+          { cell: [-6, 1], pose: "stand", face: 0.8 },
         ],
         [
           { cell: [-4, 0], pose: "perch", face: CAMERA },
@@ -140,16 +136,17 @@ export function lifeOf(doing: Doing, rank: VillageRank): Life {
 
 /** Where he stands to use a place — in the open, never behind a roof. */
 const APPROACH: Record<string, Cell> = {
-  house: [8, 5],
-  sea: [2, 3],
-  gu: [11, -4],
-  library: [-8, -6],
-  parlour: [-6, -1],
-  board: [0, -4],
-  post: [-4, -6],
-  counting: [-1, -6],
-  array: [-7, 4],
-  shrine: [-2, -8],
+  house: [7, 5],
+  sea: [-1, 4],
+  gu: [7, -5],
+  library: [0, -6],
+  parlour: [-6, 1],
+  board: [2, -4],
+  post: [-1, 8],
+  counting: [4, -7],
+  array: [-5, 5],
+  shrine: [-7, -3],
+  gate: [2, 9],
   training: [-4, -4],
   kitchen: [5, -4],
   bed: [-3, 3],
@@ -160,19 +157,15 @@ const APPROACH: Record<string, Cell> = {
   door: [-7, -2],
 };
 
-export function approach(id: string, rank: VillageRank): Cell | null {
-  if (id === "gate") return [0, gateRow(rank)];
-  return APPROACH[id] ?? null;
-}
+export const approach = (id: string): Cell | null => APPROACH[id] ?? null;
 
 /** Where he goes out of sight, and comes back from. */
 export function wayOut(
   world: "village" | "house",
   doing: Doing | undefined,
-  rank: VillageRank,
 ): Cell {
   if (world === "house") return doing === "work" ? [-7, -2] : [-3, 2];
-  return doing === "work" ? [0, LOOKS[rank].half - 1] : [8, 5];
+  return doing === "work" ? [2, 10] : [7, 5];
 }
 
 // --- where you left him ---------------------------------------------------------------
@@ -189,7 +182,7 @@ export interface LeftAt {
 export function parseLeft(raw: string | null): LeftAt | null {
   if (!raw) return null;
   const [where, id] = raw.split(":");
-  if ((where !== "village" && where !== "house") || !id || !approach(id, 1))
+  if ((where !== "village" && where !== "house") || !id || !approach(id))
     return null;
   return { where, id };
 }

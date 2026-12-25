@@ -5,7 +5,6 @@ import { EMPTY_MEALS_CONFIG, type MealsConfig } from "./meals";
 import type { TodoConfig } from "./todo";
 import {
   HOUSE_PLACES,
-  LOOKS,
   VILLAGE_PLACES,
   WALL_ROWS,
   agendaWall,
@@ -49,25 +48,13 @@ describe("villageRank", () => {
   it("keeps the mortal ranks as they are", () => {
     for (const r of [1, 2, 3, 4, 5]) expect(villageRank(r)).toBe(r);
   });
-  it("gives the immortal ranks rank 5's land", () => {
+  it("gives the immortal ranks rank 5's colour", () => {
     expect(villageRank(6)).toBe(5);
     expect(villageRank(9)).toBe(5);
   });
   it("never leaves the table on junk", () => {
     expect(villageRank(0)).toBe(1);
     expect(villageRank(Number.NaN)).toBe(1);
-  });
-});
-
-describe("the land grows with rank", () => {
-  it("never shrinks from one rank to the next", () => {
-    for (const r of [1, 2, 3, 4] as const) {
-      const a = LOOKS[r];
-      const b = LOOKS[(r + 1) as 2 | 3 | 4 | 5];
-      expect(b.half).toBeGreaterThanOrEqual(a.half);
-      expect(b.pool).toBeGreaterThanOrEqual(a.pool);
-      expect(b.trees).toBeGreaterThanOrEqual(a.trees);
-    }
   });
 });
 
@@ -193,11 +180,11 @@ describe("rankWall", () => {
   it("names the tier and the shade", () => {
     expect(
       rankWall({ rank: 1, shade: "black green" }).map((l) => l.text),
-    ).toEqual(["the village", "rank 1 · green copper", "black green"]);
+    ).toEqual(["gu yue", "rank 1 · green copper", "black green"]);
   });
   it("says so when there is no seal", () => {
     expect(rankWall({ rank: null, shade: null }).map((l) => l.text)).toEqual([
-      "the village",
+      "gu yue",
       "no seal yet",
     ]);
   });
