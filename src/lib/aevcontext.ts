@@ -38,6 +38,8 @@ export const CIRCLE_CONTEXT = "meta/circle";
 /** The Japanese study log — one row per sitting, written from the reader's
  *  japan lane and the palette's `ja` verb. */
 export const STUDY_CONTEXT = "meta/study";
+/** The routine — the hours the figure on /village keeps. */
+export const ROUTINE_CONTEXT = "meta/routine";
 /** The MK-rotation journal (ADR 0090/0103) — AEV2 from birth; no AEV1 legacy. */
 export const ROTATION_CONTEXT = "meta/rotation";
 /** The aperture status envelope — AEV2 from birth; its single writer is the
