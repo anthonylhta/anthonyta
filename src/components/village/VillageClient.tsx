@@ -25,7 +25,11 @@ import {
   type AgendaWallStatus,
   type Place,
 } from "@/lib/village";
+import { clockHour, skyLook } from "@/lib/villagesky";
 import type { VillageScene, Where } from "./scene";
+
+/** How often the sky asks for the weather again — the connector's own cache life. */
+const WEATHER_EVERY_MS = 15 * 60_000;
 
 /** "HH:MM" on the Sydney wall clock — what the agenda wall dims the past against. */
 const SYDNEY_TIME = new Intl.DateTimeFormat("en-GB", {
@@ -53,6 +57,7 @@ export function VillageClient({
   quote,
   glance,
   today: serverToday,
+  weatherCode,
   pixelFont,
 }: {
   offline: boolean;
@@ -61,6 +66,8 @@ export function VillageClient({
   quote: RiQuote | null;
   glance: { rank: number; stage: string } | null;
   today: string;
+  /** The WMO weather code at render time. */
+  weatherCode: number;
   pixelFont: string;
 }) {
   const router = useRouter();
@@ -85,6 +92,22 @@ export function VillageClient({
     };
   }, []);
   const { today, now } = clock;
+
+  // The weather goes stale the same way. A miss keeps the last sky.
+  const [weather, setWeather] = useState(weatherCode);
+  useEffect(() => {
+    const every = window.setInterval(async () => {
+      try {
+        const res = await fetch("/api/weather");
+        if (!res.ok) return;
+        const { code } = (await res.json()) as { code?: unknown };
+        if (typeof code === "number") setWeather(code);
+      } catch {
+        // offline for a moment: the sky stays as it was
+      }
+    }, WEATHER_EVERY_MS);
+    return () => window.clearInterval(every);
+  }, []);
 
   const agenda = useAgenda(offline, today);
   const todo = useTodo(offline);
@@ -188,6 +211,10 @@ export function VillageClient({
   useEffect(() => {
     if (ready) sceneRef.current?.setWalls(leftWall, rightWall);
   }, [ready, leftWall, rightWall]);
+  useEffect(() => {
+    if (ready && now !== null)
+      sceneRef.current?.setSky(today, clockHour(now), skyLook(weather));
+  }, [ready, today, now, weather]);
   useEffect(() => {
     if (ready) sceneRef.current?.setSignals({ lantern, steam });
   }, [ready, lantern, steam]);

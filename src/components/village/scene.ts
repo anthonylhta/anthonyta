@@ -31,6 +31,7 @@ import {
   type VillageWhere,
   type WallLine,
 } from "@/lib/village";
+import { frameDue, type SkyLook } from "@/lib/villagesky";
 import {
   SHRINE_BG,
   SHRINE_GAIN,
@@ -38,6 +39,7 @@ import {
   ringGain,
   type FineVox,
 } from "./shrine";
+import { createSky } from "./skyrig";
 
 export type Where = VillageWhere;
 
@@ -58,6 +60,8 @@ export interface SceneOptions {
 export interface VillageScene {
   setWalls: (left: WallLine[], right: WallLine[]) => void;
   setSignals: (s: { lantern: boolean; steam: boolean }) => void;
+  /** The hour and the weather outside: a `YYYY-MM-DD` day, a fractional hour. */
+  setSky: (day: string, hour: number, look: SkyLook) => void;
   /** What the shrine's platform carries — redrawn whole on every call; `null`
    *  draws it empty (locked, or nothing sealed). */
   setShrine: (s: ShrineState | null) => void;
@@ -851,9 +855,9 @@ export function createVillageScene(
   poolLight.position.set(0, 1, 0);
   village.scene.add(hemi, sun, poolLight);
   // house light: a dim room, window daylight, the stove and the lamp
+  const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
+  const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
   {
-    const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
-    const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
     hSun.position.set(-1, 10, 14);
     hSun.castShadow = true;
     hSun.shadow.mapSize.set(2048, 2048);
@@ -872,6 +876,22 @@ export function createVillageScene(
   const stove = new THREE.PointLight("#f5a524", 3, 5, 1.6);
   stove.position.set(6 * V, 1.5 * V, -4 * V);
   house.scene.add(stove);
+
+  const skyRandom = rng(77);
+  const sky = createSky({
+    village: village.scene,
+    house: house.scene,
+    hemi,
+    sun,
+    pool: poolLight,
+    houseHemi: hHemi,
+    houseSun: hSun,
+    windows: village.glow.window,
+    houseWindow: house.glow.window,
+    half: look.half * V,
+    random: skyRandom.next,
+    still: opts.reducedMotion,
+  });
 
   // --- the aperture walls (village only) — an essence grid carrying live words ---
   interface Wall {
@@ -1110,6 +1130,10 @@ export function createVillageScene(
   let steaming = false;
   let showAll = false;
   let lastActive = -1e9;
+  /** The last time anything was touched — the scene slows down after it. */
+  let lastTouch = performance.now();
+  let lastFrame = 0;
+  const touch = () => (lastTouch = performance.now());
   const cursor = { x: -1e4, y: -1e4 };
   const tilt = { x: 0, y: 0 };
 
@@ -1185,6 +1209,7 @@ export function createVillageScene(
     const target =
       where === "house" ? house : where === "shrine" ? shrine : village;
     if (switching || current === target) return;
+    touch();
     switching = true;
     setHover(null, null);
     zoomTarget = 1.6;
@@ -1204,6 +1229,7 @@ export function createVillageScene(
   // --- input ---
   const onMove = (ev: PointerEvent) => {
     lastActive = performance.now();
+    touch();
     const p = local(ev);
     cursor.x = p.x;
     cursor.y = p.y;
@@ -1219,6 +1245,7 @@ export function createVillageScene(
   };
   // hold Alt to see every name at once
   const onKeyDown = (e: KeyboardEvent) => {
+    touch();
     if (e.key === "Alt") {
       e.preventDefault();
       showAll = true;
@@ -1257,6 +1284,7 @@ export function createVillageScene(
     village.group.position.y = Math.sin(t * 0.5) * 0.08;
     shrine.group.position.y = Math.sin(t * 0.35) * 0.1;
 
+    sky.frame(dt);
     const g = w.glow;
     if (g.pool) {
       const list = g.pool.userData.list as Vox[];
@@ -1292,7 +1320,8 @@ export function createVillageScene(
       const list = g.lantern.userData.list as Glow[];
       list.forEach((v, i) => {
         const isTodo = v.t === "house" || v.t === "todo";
-        const on = !isTodo || lantern;
+        // the street lamps (untagged) come on with the dark
+        const on = isTodo ? lantern : v.t !== null || sky.night > 0.4;
         g.lantern.setColorAt(
           i,
           tmpC
@@ -1416,8 +1445,15 @@ export function createVillageScene(
     }
     composer.render();
   };
-  // stop drawing while the window is hidden — the app stays open all day
-  const run = () => renderer.setAnimationLoop(document.hidden ? null : tick);
+  // the app stays open all day: nothing is drawn while the window is hidden, and
+  // an untouched scene runs at about half speed
+  const paced = () => {
+    const now = performance.now();
+    if (!frameDue(now, lastFrame, lastTouch)) return;
+    lastFrame = now;
+    tick();
+  };
+  const run = () => renderer.setAnimationLoop(document.hidden ? null : paced);
   const onVisibility = () => {
     clock.getDelta();
     run();
@@ -1440,7 +1476,9 @@ export function createVillageScene(
       lantern = s.lantern;
       steaming = s.steam;
     },
+    setSky: sky.set,
     highlight(id) {
+      touch();
       if (!switching) setHover(id, null);
     },
     go,
@@ -1462,6 +1500,7 @@ export function createVillageScene(
           if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
           else mat?.dispose();
         });
+      sky.dispose();
       left.wall.tex.dispose();
       right.wall.tex.dispose();
       composer.dispose();

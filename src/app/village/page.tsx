@@ -5,6 +5,7 @@ import { VillageClient } from "@/components/village/VillageClient";
 import { essenceOf } from "@/lib/aperture";
 import { essenceVarClass } from "@/lib/apertureview";
 import { getApertureGlance } from "@/lib/connectors/aperture";
+import { getWeather } from "@/lib/connectors/weather";
 import { sydneyToday } from "@/lib/fin";
 import { quoteForDay } from "@/lib/quotes";
 import { r2Enabled } from "@/lib/r2";
@@ -39,7 +40,10 @@ export default async function VillagePage() {
   if (!session?.user) notFound();
 
   const today = sydneyToday();
-  const glance = await getApertureGlance();
+  const [glance, weather] = await Promise.all([
+    getApertureGlance(),
+    getWeather(),
+  ]);
   const essence = glance ? essenceOf(glance.rank, glance.stage) : null;
 
   return (
@@ -56,6 +60,7 @@ export default async function VillagePage() {
         quote={quoteForDay(glance?.rank ?? 1, today)}
         glance={glance ? { rank: glance.rank, stage: glance.stage } : null}
         today={today}
+        weatherCode={weather.code}
         pixelFont={pixel.style.fontFamily}
       />
     </main>
