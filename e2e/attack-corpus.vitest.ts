@@ -72,17 +72,17 @@ describe("route manifest", () => {
   it("partitions cleanly into the expected shape counts", () => {
     const count = (s: RouteEntry["shape"]) =>
       ROUTE_MANIFEST.filter((r) => r.shape === s).length;
-    expect(count("owner-api")).toBe(38);
+    expect(count("owner-api")).toBe(39);
     expect(count("owner-page")).toBe(15);
     expect(count("public-inert")).toBe(2);
     expect(count("public-serving")).toBe(20);
     expect(count("auth-handler")).toBe(1);
     expect(count("cron")).toBe(2);
-    expect(ROUTE_MANIFEST.length).toBe(78);
+    expect(ROUTE_MANIFEST.length).toBe(79);
   });
 
   it("exposes the shape helpers matching the partition", () => {
-    expect(ownerApiRoutes().length).toBe(38);
+    expect(ownerApiRoutes().length).toBe(39);
     expect(ownerPageRoutes().length).toBe(15);
     expect(publicInertRoutes().length).toBe(2);
   });

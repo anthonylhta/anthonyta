@@ -48,6 +48,7 @@ test.describe("guest gating", () => {
     "/village", // the owner-only desktop home — the voxel village (ADR 0220)
     "/api/gu-marks", // E2EE gu-book marks envelope — refining-since + casts (ADR 0175)
     "/api/circle", // E2EE circle envelope — the open bar and the ones met since the seal
+    "/api/weather", // the open village's sky, asked again through the day
     "/api/study", // E2EE Japanese study log — one row per sitting
   ]) {
     test(`${path} is 404 for a guest`, async ({ request }) => {
