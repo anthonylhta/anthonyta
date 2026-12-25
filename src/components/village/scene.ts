@@ -589,8 +589,11 @@ export function createVillageScene(
     const f0 = current === village ? 23.5 : current === shrine ? 13 : 17;
     // the title card sits above the scene: widen a touch and slide the scene
     // down under it
-    const f = f0 * 1.14;
-    const s = f * 0.075;
+    // a phone fits the land's width instead: nothing is cut off at the sides
+    const wide = current === village ? 18.6 : current === shrine ? 14 : 12.6;
+    const narrow = f0 * 1.14 * a < wide;
+    const f = narrow ? wide / a : f0 * 1.14;
+    const s = f * (narrow ? 0.03 : 0.075);
     Object.assign(camera, {
       left: (-f * a) / 2,
       right: (f * a) / 2,
