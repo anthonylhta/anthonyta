@@ -40,7 +40,7 @@ export interface TransitPlace {
   kind: PlaceKind;
   /** Stop id for `kind: "stop"`; `"lon,lat"` for `kind: "coord"`. */
   value: string;
-  /** Resolved display name ("Westmead Station", "10 Bourke Rd, Mascot"). */
+  /** Resolved display name ("Chatswood Station", "1 Oxford St, Bondi Junction"). */
   name: string;
 }
 
@@ -49,7 +49,7 @@ export type ModeFilter = "all" | "train" | "bus" | "train+bus";
 export interface TransitTrip {
   id: string;
   group: string;
-  /** Owner label ("westmead maccas → qantas hq" when empty: derived). */
+  /** Owner label ("library → museum" when empty: derived). */
   label: string;
   from: TransitPlace;
   to: TransitPlace;
@@ -311,7 +311,7 @@ export function tripParams(opts: {
 // ---------------------------------------------------------------------------
 
 export interface PlaceCandidate extends TransitPlace {
-  /** Locality line under the name ("Mascot, Sydney"), when it adds anything. */
+  /** Locality line under the name ("Bondi Junction, Sydney"), when it adds anything. */
   sub: string | null;
 }
 
@@ -326,8 +326,8 @@ function coordValue(coord: unknown): string | null {
 
 /** Best-effort normalize of a stop_finder response; anything malformed is
  *  simply dropped — a degraded autocomplete beats a crashed one. TfNSW does
- *  NOT return matches ranked (live data puts "Bike Lockers - Westmead
- *  Station" before Westmead Station itself), so sort by its own relevance
+ *  NOT return matches ranked (live data puts a station's bike
+ *  lockers before the station itself), so sort by its own relevance
  *  signals — `isBest`, then `matchQuality` — before cutting to `limit`. */
 export function normalizeStopFinder(
   json: unknown,
@@ -391,9 +391,9 @@ export interface TransitLeg {
   kind: "walk" | "transit";
   /** TfNSW product class (transit legs only). */
   modeClass: number | null;
-  /** Short line id — "T1", "305", "M1". */
+  /** Short line id — "T1", "333", "M1". */
   line: string | null;
-  /** Where the service is headed ("Macarthur"). */
+  /** Where the service is headed ("Bondi Junction"). */
   headsign: string | null;
   durationMin: number | null;
   distanceM: number | null;
@@ -714,10 +714,9 @@ export function glanceSummary(result: TripResult): GlanceSummary | null {
 // leave-by — the last run that still makes the shift
 // ---------------------------------------------------------------------------
 
-/** The owner's shift start, Sydney wall clock. His word (3pm–11pm), not
- *  derived from anything — change it here when the roster changes. */
+/** The time the leave-by line aims for, Sydney wall clock. */
 export const SHIFT_START_HM = "15:00";
-/** Arrive this many minutes before the shift (15:00 → arrive by 14:50). */
+/** Arrive this many minutes before it. */
 export const SHIFT_ARRIVE_MARGIN_MIN = 10;
 
 /** Sydney wall-clock `YYYY-MM-DD` + `HH:MM` → the instant. Unlike
@@ -875,20 +874,20 @@ export function modeName(modeClass: number | null): string {
 export const SAMPLE_PLACES: PlaceCandidate[] = [
   {
     kind: "stop",
-    value: "10101100",
-    name: "Westmead Station",
-    sub: "Westmead",
+    value: "10100001",
+    name: "Chatswood Station",
+    sub: "Chatswood",
   },
   {
     kind: "coord",
-    value: "150.9877,-33.8073",
-    name: "Great Western Hwy, Westmead",
+    value: "151.1803,-33.7968",
+    name: "Victoria Ave, Chatswood",
     sub: null,
   },
   {
     kind: "coord",
-    value: "151.1932,-33.9312",
-    name: "10 Bourke Rd, Mascot",
+    value: "151.2477,-33.8915",
+    name: "1 Oxford St, Bondi Junction",
     sub: null,
   },
 ];
@@ -905,7 +904,7 @@ function samplePoint(
 const SAMPLE_DAY = "2026-07-17";
 const t = (hm: string) => `${SAMPLE_DAY}T${hm}:00+10:00`;
 
-/** A plausible Westmead → Mascot morning — the mockup's journey, frozen. */
+/** A plausible Chatswood → Bondi Junction morning — the mockup's journey, frozen. */
 export const SAMPLE_TRIP: TripResult = {
   journeys: [
     {
@@ -917,8 +916,8 @@ export const SAMPLE_TRIP: TripResult = {
           headsign: null,
           durationMin: 4,
           distanceM: 300,
-          from: samplePoint("Great Western Hwy, Westmead", null, t("08:02")),
-          to: samplePoint("Westmead Station", null, t("08:06")),
+          from: samplePoint("Victoria Ave, Chatswood", null, t("08:02")),
+          to: samplePoint("Chatswood Station", null, t("08:06")),
           stops: [],
           live: false,
           cancelled: false,
@@ -927,18 +926,18 @@ export const SAMPLE_TRIP: TripResult = {
           kind: "transit",
           modeClass: 1,
           line: "T1",
-          headsign: "City via Parramatta",
+          headsign: "City via North Sydney",
           durationMin: 32,
           distanceM: null,
-          from: samplePoint("Westmead Station", "1", t("08:07"), t("08:09")),
+          from: samplePoint("Chatswood Station", "1", t("08:07"), t("08:09")),
           to: samplePoint("Central Station", "16", t("08:39"), t("08:41")),
           stops: [
-            { name: "Parramatta Station", time: t("08:12") },
-            { name: "Granville Station", time: t("08:16") },
-            { name: "Auburn Station", time: t("08:20") },
-            { name: "Lidcombe Station", time: t("08:24") },
-            { name: "Strathfield Station", time: t("08:30") },
-            { name: "Redfern Station", time: t("08:39") },
+            { name: "Artarmon Station", time: t("08:12") },
+            { name: "St Leonards Station", time: t("08:16") },
+            { name: "Wollstonecraft Station", time: t("08:20") },
+            { name: "Waverton Station", time: t("08:24") },
+            { name: "North Sydney Station", time: t("08:30") },
+            { name: "Wynyard Station", time: t("08:39") },
           ],
           live: true,
           cancelled: false,
@@ -946,13 +945,18 @@ export const SAMPLE_TRIP: TripResult = {
         {
           kind: "transit",
           modeClass: 1,
-          line: "T8",
-          headsign: "Macarthur",
+          line: "T4",
+          headsign: "Bondi Junction",
           durationMin: 9,
           distanceM: null,
           from: samplePoint("Central Station", "23", t("08:48"), t("08:48")),
-          to: samplePoint("Mascot Station", "2", t("08:57"), t("08:57")),
-          stops: [{ name: "Green Square Station", time: t("08:53") }],
+          to: samplePoint(
+            "Bondi Junction Station",
+            "2",
+            t("08:57"),
+            t("08:57"),
+          ),
+          stops: [{ name: "Kings Cross Station", time: t("08:53") }],
           live: true,
           cancelled: false,
         },
@@ -963,8 +967,8 @@ export const SAMPLE_TRIP: TripResult = {
           headsign: null,
           durationMin: 9,
           distanceM: 650,
-          from: samplePoint("Mascot Station", null, t("08:57")),
-          to: samplePoint("10 Bourke Rd, Mascot", null, t("09:06")),
+          from: samplePoint("Bondi Junction Station", null, t("08:57")),
+          to: samplePoint("1 Oxford St, Bondi Junction", null, t("09:06")),
           stops: [],
           live: false,
           cancelled: false,
@@ -989,8 +993,8 @@ export const SAMPLE_TRIP: TripResult = {
           headsign: null,
           durationMin: 4,
           distanceM: 300,
-          from: samplePoint("Great Western Hwy, Westmead", null, t("08:16")),
-          to: samplePoint("Westmead Station", null, t("08:20")),
+          from: samplePoint("Victoria Ave, Chatswood", null, t("08:16")),
+          to: samplePoint("Chatswood Station", null, t("08:20")),
           stops: [],
           live: false,
           cancelled: false,
@@ -999,10 +1003,10 @@ export const SAMPLE_TRIP: TripResult = {
           kind: "transit",
           modeClass: 1,
           line: "T1",
-          headsign: "City via Parramatta",
+          headsign: "City via North Sydney",
           durationMin: 32,
           distanceM: null,
-          from: samplePoint("Westmead Station", "1", t("08:14"), t("08:20")),
+          from: samplePoint("Chatswood Station", "1", t("08:14"), t("08:20")),
           to: samplePoint("Central Station", "17", t("08:46"), t("08:52")),
           stops: [],
           live: true,
@@ -1011,12 +1015,17 @@ export const SAMPLE_TRIP: TripResult = {
         {
           kind: "transit",
           modeClass: 1,
-          line: "T8",
-          headsign: "Macarthur",
+          line: "T4",
+          headsign: "Bondi Junction",
           durationMin: 9,
           distanceM: null,
           from: samplePoint("Central Station", "23", t("08:58"), t("08:58")),
-          to: samplePoint("Mascot Station", "2", t("09:07"), t("09:07")),
+          to: samplePoint(
+            "Bondi Junction Station",
+            "2",
+            t("09:07"),
+            t("09:07"),
+          ),
           stops: [],
           live: true,
           cancelled: true,
@@ -1028,8 +1037,8 @@ export const SAMPLE_TRIP: TripResult = {
           headsign: null,
           durationMin: 9,
           distanceM: 650,
-          from: samplePoint("Mascot Station", null, t("09:07")),
-          to: samplePoint("10 Bourke Rd, Mascot", null, t("09:16")),
+          from: samplePoint("Bondi Junction Station", null, t("09:07")),
+          to: samplePoint("1 Oxford St, Bondi Junction", null, t("09:16")),
           stops: [],
           live: false,
           cancelled: false,
@@ -1054,8 +1063,8 @@ export const SAMPLE_TRIP: TripResult = {
           headsign: null,
           durationMin: 4,
           distanceM: 300,
-          from: samplePoint("Great Western Hwy, Westmead", null, t("08:02")),
-          to: samplePoint("Westmead Station", null, t("08:06")),
+          from: samplePoint("Victoria Ave, Chatswood", null, t("08:02")),
+          to: samplePoint("Chatswood Station", null, t("08:06")),
           stops: [],
           live: false,
           cancelled: false,
@@ -1064,10 +1073,10 @@ export const SAMPLE_TRIP: TripResult = {
           kind: "transit",
           modeClass: 1,
           line: "T1",
-          headsign: "City via Parramatta",
+          headsign: "City via North Sydney",
           durationMin: 32,
           distanceM: null,
-          from: samplePoint("Westmead Station", "1", t("08:07"), t("08:09")),
+          from: samplePoint("Chatswood Station", "1", t("08:07"), t("08:09")),
           to: samplePoint("Central Station", "16", t("08:39"), t("08:41")),
           stops: [],
           live: true,
@@ -1089,12 +1098,12 @@ export const SAMPLE_TRIP: TripResult = {
         {
           kind: "transit",
           modeClass: 5,
-          line: "305",
-          headsign: "Mascot via Bourke Rd",
+          line: "333",
+          headsign: "Bondi Junction via Oxford St",
           durationMin: 22,
           distanceM: null,
           from: samplePoint("Railway Square, Stand E", null, t("08:50")),
-          to: samplePoint("Bourke Rd opp Qantas Dr", null, t("09:12")),
+          to: samplePoint("Oxford St opp Newland St", null, t("09:12")),
           stops: [],
           live: false,
           cancelled: false,
@@ -1106,8 +1115,8 @@ export const SAMPLE_TRIP: TripResult = {
           headsign: null,
           durationMin: 2,
           distanceM: 120,
-          from: samplePoint("Bourke Rd opp Qantas Dr", null, t("09:12")),
-          to: samplePoint("10 Bourke Rd, Mascot", null, t("09:14")),
+          from: samplePoint("Oxford St opp Newland St", null, t("09:12")),
+          to: samplePoint("1 Oxford St, Bondi Junction", null, t("09:14")),
           stops: [],
           live: false,
           cancelled: false,
@@ -1126,10 +1135,10 @@ export const SAMPLE_TRIP: TripResult = {
   ],
   alerts: [
     {
-      id: "sample-t8",
+      id: "sample-t4",
       priority: "high",
       title:
-        "T8 Airport & South Line — signal repairs at Green Square; allow up to 10 min extra travel time",
+        "T4 Eastern Suburbs & Illawarra Line — signal repairs at Kings Cross; allow up to 10 min extra travel time",
       url: null,
     },
   ],

@@ -4,7 +4,7 @@ import { parseDaily } from "./today";
 // A real daily note, verbatim (the template the parser targets).
 const REAL_NOTE = `# Day planner
 
-- [x] 15:00 - 23:00 Work
+- [x] 09:00 - 17:00 Work
 
 # Journal
 
@@ -24,7 +24,7 @@ describe("parseDaily — the real daily note", () => {
 
   it("reads the planner item with state and time range", () => {
     expect(d.planner).toEqual([
-      { done: true, time: "15:00–23:00", text: "Work" },
+      { done: true, time: "09:00–17:00", text: "Work" },
     ]);
   });
 
@@ -93,8 +93,8 @@ describe("parseDaily — planner shapes", () => {
   });
 
   it("normalises a hyphen range to an en dash", () => {
-    const d = parseDaily(`# Day planner\n- [x] 15:00-23:00 Work\n`);
-    expect(d.planner[0].time).toBe("15:00–23:00");
+    const d = parseDaily(`# Day planner\n- [x] 09:00-17:00 Work\n`);
+    expect(d.planner[0].time).toBe("09:00–17:00");
   });
 
   it("mixes done and open across several items", () => {
@@ -156,7 +156,7 @@ describe("parseDaily — empty and partial notes", () => {
 
   it("handles a planned-but-not-started morning (planner only, all open)", () => {
     const d = parseDaily(
-      `# Day planner\n- [ ] 15:00 - 23:00 Work\n# Journal\n`,
+      `# Day planner\n- [ ] 09:00 - 17:00 Work\n# Journal\n`,
     );
     expect(d.openCount).toBe(1);
     expect(d.doneCount).toBe(0);

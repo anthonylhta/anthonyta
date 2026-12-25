@@ -30,8 +30,8 @@ import {
 const event = (over: Partial<AgendaEvent> = {}): AgendaEvent => ({
   id: "e1",
   date: "2026-07-20",
-  start: "15:00",
-  end: "23:00",
+  start: "09:00",
+  end: "17:00",
   title: "work",
   ...over,
 });
@@ -541,8 +541,8 @@ describe("dayLabel", () => {
 
 describe("timeLabel", () => {
   it("renders a range, a start, or nothing", () => {
-    expect(timeLabel(event())).toBe("15:00–23:00");
-    expect(timeLabel(event({ end: undefined }))).toBe("15:00");
+    expect(timeLabel(event())).toBe("09:00–17:00");
+    expect(timeLabel(event({ end: undefined }))).toBe("09:00");
     expect(timeLabel(event({ start: undefined, end: undefined }))).toBe("");
   });
 });
