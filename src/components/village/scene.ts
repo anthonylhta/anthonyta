@@ -10,10 +10,6 @@
  * cursor (hold Alt for all of them). WHAT exists and where it leads is decided in
  * `lib/village`; the React page owns the words, the data and the navigation, and
  * talks to this module only through the handle `createVillageScene` returns.
- *
- * Every voxel layout here was tuned in the approved mockup by screen-space
- * reasoning: the camera sits on the +x/+z diagonal, so screen-x ~ (x − z) and
- * nearness ~ (x + z). Nothing tall stands in the band in front of the pool.
  */
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -23,6 +19,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import {
   HOUSE_PLACES,
   LOOKS,
+  VILLAGE_HALF,
   VILLAGE_PLACES,
   shrinePlaces,
   type Place,
@@ -40,7 +37,11 @@ import {
   ringGain,
   type FineVox,
 } from "./shrine";
+import { buildVillage } from "./guyue";
+import { addHearthLight, addHorizon, addLamps } from "./guyuelights";
+import { buildHouse } from "./house";
 import { createSky } from "./skyrig";
+import { kit, rng, type Glow, type Kit, type Vox } from "./voxels";
 import { houseGround, squareGround, type Walk } from "./walk";
 import { createWalker, type Stage } from "./walker";
 
@@ -86,32 +87,6 @@ const MUTED = "#a39a86";
 const DOWN = "#e0553f";
 const FG = "#e8e2d4";
 
-const DRY = ["#4b4a37", "#55523b", "#47483a", "#5a5a40"];
-const MID = ["#4a5a3a", "#44553a", "#52603f", "#3f5036"];
-const LUSH = ["#3f6a44", "#355a3a", "#4c7a45", "#2f5236", "#467244"];
-const GRASS: Record<VillageRank, string[]> = {
-  1: DRY,
-  2: MID,
-  3: LUSH,
-  4: LUSH,
-  5: LUSH,
-};
-
-const C = {
-  dirt: ["#5e4630", "#4f3a28", "#6a5038", "#573f2b"],
-  stone: ["#5a544b", "#4d473f", "#625b50"],
-  rock: ["#3d362e", "#463e34", "#352f28"],
-  paving: ["#6d665c", "#655e54", "#746c60"],
-  path: ["#7a6a50", "#6f6048", "#82705a"],
-  tile: ["#2a282b", "#323035"],
-  lacq: ["#7f3428", "#8a3a2c"],
-  wood: ["#6e5a40", "#655238"],
-  dark: "#1a1512",
-  thatch: ["#8f7a4a", "#9a8452", "#847044"],
-  plaster: ["#cfc6b0", "#c6bca4"],
-  plank: ["#7a5f42", "#6f5539", "#836648"],
-};
-
 /** Glow kinds are unlit, their colour pushed past 1.0 so the bloom picks them up. */
 const GAIN: Record<string, number> = {
   fire: 2.2,
@@ -128,508 +103,6 @@ const GAIN: Record<string, number> = {
   flower: 0,
   ...SHRINE_GAIN,
 };
-
-// --- the voxel kit ----------------------------------------------------------------------
-
-interface Vox {
-  x: number;
-  y: number;
-  z: number;
-  c: string;
-  t: string | null;
-  s?: number;
-}
-interface Glow extends Vox {
-  kind: string;
-  s: number;
-}
-type Colour = string | string[] | ((x: number, y: number, z: number) => string);
-
-/** A seeded generator, so the same rank always grows the same village. */
-function rng(seed: number) {
-  let s = seed;
-  const next = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-  const pick = <T>(a: readonly T[]): T => a[Math.floor(next() * a.length)];
-  return { next, pick };
-}
-
-function kit(r: ReturnType<typeof rng>) {
-  const vox = new Map<string, Vox>();
-  const glows: Glow[] = [];
-  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
-  const colour = (c: Colour, x: number, y: number, z: number) =>
-    typeof c === "function" ? c(x, y, z) : Array.isArray(c) ? r.pick(c) : c;
-  const put = (
-    x: number,
-    y: number,
-    z: number,
-    c: Colour,
-    t: string | null = null,
-  ) => vox.set(key(x, y, z), { x, y, z, c: colour(c, x, y, z), t });
-  const box = (
-    x0: number,
-    y0: number,
-    z0: number,
-    x1: number,
-    y1: number,
-    z1: number,
-    c: Colour,
-    t: string | null = null,
-  ) => {
-    for (let x = x0; x <= x1; x++)
-      for (let y = y0; y <= y1; y++)
-        for (let z = z0; z <= z1; z++) put(x, y, z, c, t);
-  };
-  return {
-    vox,
-    glows,
-    put,
-    box,
-    del: (x: number, y: number, z: number) => vox.delete(key(x, y, z)),
-    has: (x: number, y: number, z: number) => vox.has(key(x, y, z)),
-    get: (x: number, y: number, z: number) => vox.get(key(x, y, z)),
-    glow: (
-      kind: string,
-      x: number,
-      y: number,
-      z: number,
-      c: string,
-      t: string | null = null,
-      s = 1,
-    ) => glows.push({ kind, x, y, z, c, t, s }),
-  };
-}
-type Kit = ReturnType<typeof kit>;
-
-/** A hip-roofed building; rank decides thatch and timber vs tile and plaster. */
-function building(
-  K: Kit,
-  rank: VillageRank,
-  t: string,
-  x0: number,
-  z0: number,
-  x1: number,
-  z1: number,
-  h: number,
-  opts: { door?: number; windowsX?: number[]; windowsZ?: number[] } = {},
-) {
-  const fine = rank >= 3;
-  K.box(x0, 1, z0, x1, h, z1, fine ? C.plaster : C.wood, t);
-  // corner posts read as timber framing
-  for (const [x, z] of [
-    [x0, z0],
-    [x1, z0],
-    [x0, z1],
-    [x1, z1],
-  ])
-    K.box(x, 1, z, x, h, z, fine ? C.lacq : C.wood, t);
-  let k = 0;
-  while (x0 - 1 + k <= x1 + 1 - k && z0 - 1 + k <= z1 + 1 - k) {
-    const top = !(x0 + k <= x1 - k && z0 + k <= z1 - k);
-    K.box(
-      x0 - 1 + k,
-      h + 1 + k,
-      z0 - 1 + k,
-      x1 + 1 - k,
-      h + 1 + k,
-      z1 + 1 - k,
-      rank >= 5 && top ? "#b08a3e" : fine ? C.tile : C.thatch,
-      t,
-    );
-    k++;
-  }
-  if (opts.door !== undefined) {
-    K.put(opts.door, 1, z1, C.dark, t);
-    K.put(opts.door, 2, z1, C.dark, t);
-  }
-  for (const z of opts.windowsX ?? []) {
-    K.del(x1, h - 1, z);
-    K.glow("window", x1, h - 1, z, "#f0c27a", t, 0.9);
-  }
-  for (const x of opts.windowsZ ?? []) {
-    K.del(x, h - 1, z1);
-    K.glow("window", x, h - 1, z1, "#f0c27a", t, 0.9);
-  }
-}
-
-// --- the village -------------------------------------------------------------------------
-
-export function buildVillage(rank: VillageRank): Kit {
-  const r = rng(3);
-  const K = kit(r);
-  const L = LOOKS[rank];
-  const grass = GRASS[rank];
-  const H = L.half;
-  for (let x = -H; x < H; x++)
-    for (let z = -H; z < H; z++) {
-      K.put(x, 0, z, grass);
-      for (let y = -1; y >= -3; y--) K.put(x, y, z, C.dirt);
-      for (let y = -4; y >= -5; y--) K.put(x, y, z, C.stone);
-      const edge = Math.min(x + H, H - 1 - x, z + H, H - 1 - z);
-      const depth = Math.floor(edge * 0.5 + r.next() * edge * 0.5);
-      for (let y = -6; y > -6 - depth; y--) K.put(x, y, z, C.rock);
-    }
-  const ground = (x: number, z: number, c: string[]) => {
-    const v = K.get(x, 0, z);
-    if (v) v.c = r.pick(c);
-  };
-
-  // the square + roads
-  for (let x = -7; x <= 7; x++)
-    for (let z = -7; z <= 7; z++)
-      if (Math.hypot(x, z) <= L.pool + 2.2) ground(x, z, C.paving);
-  for (let z = 3; z < H; z++)
-    for (let x = -1; x <= 1; x++) ground(x, z, C.path); // to the gate
-  for (let x = 2; x <= 8; x++) ground(x, 5, C.path); // to your door
-  for (let z = 3; z <= 5; z++) ground(2, z, C.path);
-  for (let x = -7; x <= -3; x++) ground(x, -1, C.path); // to the parlour
-  for (let z = -6; z <= -3; z++) ground(-1, z, C.path); // to the back row
-
-  // library pavilion — the back corner, three tiers
-  const lib = "library";
-  const lx = -9;
-  const lz = -9;
-  const corners = [
-    [-2, -2],
-    [2, -2],
-    [-2, 2],
-    [2, 2],
-  ];
-  K.box(lx - 2, 1, lz - 2, lx + 2, 1, lz + 2, C.stone, lib);
-  K.box(lx - 1, 2, lz - 1, lx + 1, 3, lz + 1, C.lacq, lib);
-  K.put(lx, 2, lz + 1, C.dark, lib);
-  K.del(lx + 1, 3, lz);
-  K.glow("window", lx + 1, 3, lz, "#f0c27a", lib, 0.9);
-  K.box(lx - 2, 4, lz - 2, lx + 2, 4, lz + 2, C.tile, lib);
-  for (const [a, b] of corners) K.put(lx + a, 5, lz + b, "#3a373c", lib);
-  K.box(lx - 1, 5, lz - 1, lx + 1, 6, lz + 1, C.lacq, lib);
-  K.box(lx - 2, 7, lz - 2, lx + 2, 7, lz + 2, C.tile, lib);
-  for (const [a, b] of corners) K.put(lx + a, 8, lz + b, "#3a373c", lib);
-  K.box(lx, 8, lz, lx, 9, lz, C.lacq, lib);
-  K.box(lx - 1, 10, lz - 1, lx + 1, 10, lz + 1, C.tile, lib);
-  K.box(lx, 11, lz, lx, 12, lz, "#b08a3e", lib);
-
-  // the mind shrine — back right of the library, sealed until the mind realm exists
-  const shrine = "shrine";
-  K.box(-3, 1, -12, 0, 1, -10, "#2e2a27", shrine);
-  for (const [x, z] of [
-    [-3, -12],
-    [0, -12],
-    [-3, -10],
-    [0, -10],
-  ])
-    K.box(x, 2, z, x, 4, z, "#2a2624", shrine);
-  K.box(-4, 5, -12, 1, 5, -9, "#1f1c1b", shrine);
-  K.box(-3, 6, -12, 0, 6, -10, "#1f1c1b", shrine);
-  K.glow("mind", -1.5, 2.6, -11, "#c0392f", shrine, 1.4);
-
-  // counting house + gu house — the right-hand back row
-  building(K, rank, "counting", 2, -11, 5, -8, 3, { door: 3, windowsX: [-10] });
-  K.glow("coin", 6, 3, -9.5, "#eed069", "counting", 0.8);
-  building(K, rank, "gu", 7, -8, 10, -5, 3, { door: 8, windowsX: [-7] });
-
-  // hiring post + notice board — behind the square
-  K.box(-5, 1, -7, -5, 5, -7, C.wood, "post");
-  K.box(-4, 4, -7, -3, 5, -7, "#c0392f", "post");
-  const board = "board";
-  K.box(2, 1, -5, 2, 3, -5, C.wood, board);
-  K.box(5, 1, -5, 5, 3, -5, C.wood, board);
-  K.box(2, 4, -5, 5, 4, -5, C.tile, board);
-  K.box(3, 2, -5, 4, 3, -5, C.plank, board);
-  for (const [x, y] of [
-    [3, 3],
-    [4, 2],
-    [3, 2],
-  ])
-    K.glow("paper", x, y, -4.45, FG, board, 0.7);
-
-  // mahjong parlour — left, a tile sign on its front
-  building(K, rank, "parlour", -11, -3, -8, 0, 3, { windowsX: [-2] });
-  K.put(-7, 1, -1, C.dark, "parlour");
-  [
-    ["#efe8e0", "#3f6a44"],
-    ["#efe8e0", "#c0392f"],
-    ["#efe8e0", "#2a6fb0"],
-  ].forEach(([a, b], i) => {
-    K.put(-7, 4, -3 + i, a, "parlour");
-    K.put(-7, 3, -3 + i, b, "parlour");
-  });
-  K.glow("lantern", -7, 2.2, 0.6, "#e0553f", "parlour", 0.55);
-
-  // formation array — left front
-  for (let x = -10; x <= -4; x++)
-    for (let z = 4; z <= 10; z++) {
-      const d = Math.hypot(x + 7, z - 7);
-      if (K.has(x, 0, z) && (Math.abs(d - 2.4) < 0.55 || d < 0.6)) {
-        K.del(x, 0, z);
-        K.glow("array", x, 0, z, "#f5a524", "array");
-      }
-    }
-  for (const [x, z] of [
-    [-10, 4],
-    [-4, 4],
-    [-10, 10],
-    [-4, 10],
-  ])
-    K.box(x, 1, z, x, 2, z, C.stone, "array");
-
-  // your house — right, on a stone plinth; the needs-doing lantern at the door
-  const home = "house";
-  K.box(6, 1, -1, 11, 1, 5, C.stone, home);
-  building(K, rank, home, 7, 0, 10, 4, 5, { windowsX: [1, 3], windowsZ: [9] });
-  for (let y = 2; y <= 3; y++) K.put(8, y, 4, C.dark, home);
-  K.put(8, 1, 5, C.stone, home);
-  K.box(9, 6, 1, 9, 10, 1, C.stone, home); // chimney
-  K.glow("lantern", 6.6, 3.5, 4.6, "#e0553f", home, 0.7);
-
-  // gate — on the road at the front edge
-  const gz = H - 2;
-  K.box(-3, 1, gz, -3, 5, gz, C.lacq, "gate");
-  K.box(3, 1, gz, 3, 5, gz, C.lacq, "gate");
-  K.box(-4, 6, gz, 4, 6, gz, C.tile, "gate");
-  K.box(-3, 5, gz, 3, 5, gz, C.lacq, "gate");
-  K.put(-4, 7, gz, "#3a373c", "gate");
-  K.put(4, 7, gz, "#3a373c", "gate");
-
-  // essence pool — the centre of everything; its rim only on the far side, so
-  // the water faces you
-  for (let x = -5; x <= 5; x++)
-    for (let z = -5; z <= 5; z++) {
-      const d = Math.hypot(x, z);
-      if (d <= L.pool) {
-        K.del(x, 0, z);
-        K.put(x, -1, z, "#1d2a22");
-        K.glow("pool", x, -0.1, z, L.essence, "sea");
-      } else if (d <= L.pool + 1.05 && x + z < 0 && r.next() < 0.6)
-        K.put(x, 1, z, C.stone, "sea");
-    }
-
-  // street lanterns along the gate road from rank 2
-  if (rank >= 2)
-    for (let z = 6; z < H - 2; z += 3)
-      for (const x of [-2, 2]) {
-        K.box(x, 1, z, x, 2, z, C.wood);
-        K.glow("lantern", x, 3, z, "#f5a524", null, 0.55);
-      }
-
-  // trees, flowers, folk — trees never in the pool's sightline
-  const grassy = (x: number, z: number) => {
-    const v = K.get(x, 0, z);
-    return !!v && grass.includes(v.c) && !K.has(x, 1, z);
-  };
-  const sightline = (x: number, z: number) => Math.abs(x - z) < 7 && x + z > -2;
-  const free = (cx: number, cz: number, rad: number) => {
-    if (sightline(cx, cz)) return false;
-    for (let x = cx - rad; x <= cx + rad; x++)
-      for (let z = cz - rad; z <= cz + rad; z++)
-        if (x < -H + 1 || x > H - 2 || z < -H + 1 || z > H - 2 || !grassy(x, z))
-          return false;
-    return true;
-  };
-  let placed = 0;
-  let tries = 0;
-  while (placed < L.trees && tries++ < 4000) {
-    const x = -H + 2 + Math.floor(r.next() * (2 * H - 4));
-    const z = -H + 2 + Math.floor(r.next() * (2 * H - 4));
-    if (!free(x, z, 2)) continue;
-    const h = 2 + Math.floor(r.next() * 2);
-    K.box(x, 1, z, x, h, z, "#4b3b2a");
-    if (placed % 4 === 1 && rank >= 2) {
-      // a blossom tree
-      for (let dx = -2; dx <= 2; dx++)
-        for (let dz = -2; dz <= 2; dz++)
-          for (let dy = 0; dy <= 2; dy++)
-            if (Math.abs(dx) + Math.abs(dz) + dy < 4 && r.next() < 0.85)
-              K.put(x + dx, h + 1 + dy, z + dz, [
-                "#dcc9d4",
-                "#e6b8c8",
-                "#cfa2b6",
-              ]);
-    } else {
-      const g = ["#355a3a", "#3f6a44", "#2f5236"];
-      for (let dx = -2; dx <= 2; dx++)
-        for (let dz = -2; dz <= 2; dz++)
-          if (Math.abs(dx) + Math.abs(dz) < 4) K.put(x + dx, h + 1, z + dz, g);
-      K.box(x - 1, h + 2, z - 1, x + 1, h + 3, z + 1, g);
-      K.put(x, h + 4, z, "#4c7a45");
-    }
-    placed++;
-  }
-  let flowers = 0;
-  tries = 0;
-  while (flowers < L.flowers && tries++ < 4000) {
-    const x = -H + Math.floor(r.next() * 2 * H);
-    const z = -H + Math.floor(r.next() * 2 * H);
-    if (!grassy(x, z)) continue;
-    K.glow(
-      "flower",
-      x + (r.next() - 0.5) * 0.5,
-      0.58,
-      z + (r.next() - 0.5) * 0.5,
-      r.pick([L.essence, FG, "#f0b64a"]),
-      null,
-      0.28,
-    );
-    flowers++;
-  }
-  const robes = ["#2a6fb0", "#7f3428", "#3f6a44", "#8a7656", "#4a3d5e"];
-  let folk = 0;
-  tries = 0;
-  while (folk < L.folk && tries++ < 3000) {
-    const x = -H + 2 + Math.floor(r.next() * (2 * H - 4));
-    const z = -H + 2 + Math.floor(r.next() * (2 * H - 4));
-    const v = K.get(x, 0, z);
-    if (
-      !v ||
-      K.has(x, 1, z) ||
-      !(C.path.includes(v.c) || C.paving.includes(v.c))
-    )
-      continue;
-    K.put(x, 1, z, robes);
-    K.put(x, 2, z, "#d9b896");
-    folk++;
-  }
-  return K;
-}
-
-// --- your house (a cutaway room) ---------------------------------------------------------
-
-export function buildHouse(rank: VillageRank): Kit {
-  const r = rng(11);
-  const K = kit(r);
-  const essence = LOOKS[rank].essence;
-  const X0 = -7;
-  const X1 = 6;
-  const Z0 = -6;
-  const Z1 = 5;
-  const WH = 8;
-  // floor planks over a stone foundation
-  for (let x = X0 - 1; x <= X1; x++)
-    for (let z = Z0 - 1; z <= Z1; z++) {
-      K.put(
-        x,
-        0,
-        z,
-        x === X0 - 1 || z === Z0 - 1
-          ? C.wood
-          : (x + z * 3) % 7 === 0
-            ? "#5e4630"
-            : C.plank,
-      );
-      K.put(x, -1, z, C.stone);
-      K.put(x, -2, z, C.rock);
-    }
-  const wall: Colour = (_x, y) =>
-    y === WH ? r.pick(C.wood) : r.pick(C.plaster);
-  K.box(X0 - 1, 1, Z0 - 1, X0 - 1, WH, Z1, wall);
-  K.box(X0 - 1, 1, Z0 - 1, X1, WH, Z0 - 1, wall);
-  for (const z of [Z0 + 3, Z1]) K.box(X0 - 1, 1, z, X0 - 1, WH, z, C.wood);
-  for (const x of [X0 + 5, X1]) K.box(x, 1, Z0 - 1, x, WH, Z0 - 1, C.wood);
-  for (let x = -2; x <= 0; x++)
-    for (let y = 4; y <= 6; y++) {
-      K.del(x, y, Z0 - 1);
-      K.glow("window", x, y, Z0 - 1, "#9ec3e0", null, 0.95);
-    }
-  K.box(-3, 3, Z0 - 1, 1, 3, Z0 - 1, C.wood);
-
-  // door on the left wall (back to the village)
-  for (let z = -3; z <= -2; z++)
-    for (let y = 1; y <= 4; y++)
-      K.put(X0 - 1, y, z, y === 4 ? C.wood : "#2a2018", "door");
-  K.put(X0 - 1, 2, -2, "#b08a3e", "door");
-  K.box(X0, 0, -3, X0, 0, -2, "#5e4630", "door");
-
-  // training corner — mat, rack, barbell, plates (back left)
-  const tr = "training";
-  for (let x = X0; x <= X0 + 3; x++)
-    for (let z = Z0; z <= Z0 + 2; z++) {
-      const v = K.get(x, 0, z);
-      if (v) v.c = "#2f3a30";
-    }
-  K.box(X0, 1, Z0, X0, 4, Z0, "#3a3a3e", tr);
-  K.box(X0, 1, Z0 + 2, X0, 4, Z0 + 2, "#3a3a3e", tr);
-  K.box(X0 + 1, 3, Z0, X0 + 1, 3, Z0 + 2, "#8c857a", tr);
-  for (const z of [Z0, Z0 + 2])
-    K.box(X0 + 1, 2, z, X0 + 1, 4, z, "#1f1f22", tr);
-  K.box(X0 + 3, 1, Z0, X0 + 3, 1, Z0 + 1, "#2b2b2e", tr);
-  K.put(X0, 1, Z0 + 1, "#1f1f22", tr);
-
-  // kitchen — counter along the right wall, a stove with fire, a pot
-  const kt = "kitchen";
-  K.box(
-    1,
-    1,
-    Z0,
-    5,
-    2,
-    Z0,
-    (_x, y) => (y === 2 ? r.pick(C.stone) : r.pick(C.wood)),
-    kt,
-  );
-  K.box(6, 1, Z0, 6, 2, Z0 + 1, C.stone, kt);
-  K.put(6, 1, Z0 + 1, C.dark, kt);
-  K.glow("fire", 6, 1, Z0 + 1.05, "#f5a524", kt, 0.7);
-  K.put(6, 3, Z0, "#6a4630", kt);
-  K.put(6, 3, Z0 + 1, "#7a5238", kt);
-  K.put(2, 3, Z0, "#c9b98f", kt);
-  K.put(3, 3, Z0, "#6f8a6b", kt);
-  K.box(1, 5, Z0, 4, 5, Z0, C.wood, kt);
-  K.put(1, 6, Z0, "#c9b98f", kt);
-  K.put(3, 6, Z0, "#8a5a3a", kt);
-
-  // bed + scale — front left, the blanket in the essence
-  const bd = "bed";
-  K.box(X0, 1, 2, X0 + 3, 1, Z1, C.wood, bd);
-  K.box(X0, 2, 2, X0 + 3, 2, Z1, FG, bd);
-  K.box(X0, 2, 3, X0 + 3, 2, Z1, () => (r.next() < 0.85 ? essence : FG), bd);
-  K.box(X0, 3, 2, X0, 3, Z1, C.wood, bd);
-  K.put(X0 + 5, 1, Z1, "#8c857a", bd);
-  K.glow("screen", X0 + 5, 1.55, Z1, "#7fd17f", bd, 0.4);
-
-  // desk + calendar — along the left wall, between the door and the bed
-  const dk = "desk";
-  K.box(X0, 2, -1, X0 + 1, 2, 1, C.wood, dk);
-  for (const [x, z] of [
-    [X0 + 1, -1],
-    [X0 + 1, 1],
-  ])
-    K.put(x, 1, z, C.wood, dk);
-  K.box(X0, 3, 0, X0, 4, 0, FG, dk);
-  K.put(X0, 4, 0, "#c0392f", dk);
-  K.glow("lamp", X0, 3, 1, "#ffd27a", dk, 0.6);
-  K.put(X0 + 3, 1, 0, C.wood, dk);
-
-  // needs-doing board — on the left wall above the desk, a red pin that burns
-  const td = "todo";
-  K.box(X0 - 1, 5, -1, X0 - 1, 7, 1, C.plank, td);
-  for (const [y, z] of [
-    [6, -1],
-    [6, 1],
-    [5, 0],
-  ])
-    K.glow("paper", X0 - 0.45, y, z, FG, td, 0.75);
-  K.glow("lantern", X0 - 0.4, 7, 0, "#e0553f", td, 0.4);
-
-  // inbox tray — a small table, front middle
-  K.box(1, 1, 3, 2, 1, 3, C.wood, "tray");
-  K.box(1, 2, 3, 2, 2, 3, C.plank, "tray");
-  K.glow("paper", 1.5, 2.45, 3, FG, "tray", 0.8);
-
-  // sealed chest — front right, a cinnabar seal
-  const ch = "chest";
-  K.box(4, 1, 3, 6, 2, 4, (_x, y) => (y === 2 ? "#5a3a24" : "#6e4a2e"), ch);
-  K.box(4, 1, 3, 4, 2, 3, "#b08a3e", ch);
-  K.box(6, 1, 4, 6, 2, 4, "#b08a3e", ch);
-  K.glow("seal", 5, 1.5, 4.55, "#c0392f", ch, 0.6);
-
-  // a rug in the essence
-  for (let x = -3; x <= 1; x++)
-    for (let z = -2; z <= 1; z++) {
-      const v = K.get(x, 0, z);
-      if (v) v.c = (x + z) % 2 ? essence : "#3a3328";
-    }
-  return K;
-}
 
 // --- the scene ----------------------------------------------------------------------------
 
@@ -800,11 +273,11 @@ export function createVillageScene(
 
   const village = makeWorld(VILLAGE_PLACES, new THREE.Vector3(0, 1.2, 0));
   const house = makeWorld(HOUSE_PLACES, new THREE.Vector3(-0.3, 1.2, -0.3));
-  const villageKit = buildVillage(opts.rank);
-  const houseKit = buildHouse(opts.rank);
+  const villageKit = buildVillage(look.essence);
+  const houseKit = buildHouse(look.essence);
   realise(village, villageKit);
   realise(house, houseKit);
-  const squareWalk = squareGround(villageKit, look.half);
+  const squareWalk = squareGround(villageKit);
   const houseWalk = houseGround(houseKit);
   // the shrine: still and calm — a cool light from above, no markers, no names
   const SHRINE_ACCENT = "#9ec3e0";
@@ -862,9 +335,11 @@ export function createVillageScene(
     far: 80,
   });
   sun.shadow.bias = -0.0008;
-  const poolLight = new THREE.PointLight(look.essence, 5, 7, 1.6);
-  poolLight.position.set(0, 1, 0);
+  const poolLight = new THREE.PointLight(look.essence, 10, 13, 1.6);
+  poolLight.position.set(0, 1.4, 0);
   village.scene.add(hemi, sun, poolLight);
+  const moveHorizon = addHorizon(village.scene, rng(9));
+  const setLamps = addLamps(village.scene);
   // house light: a dim room, window daylight, the stove and the lamp
   const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
   const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
@@ -887,6 +362,7 @@ export function createVillageScene(
   const stove = new THREE.PointLight("#f5a524", 3, 5, 1.6);
   stove.position.set(6 * V, 1.5 * V, -4 * V);
   house.scene.add(stove);
+  const setHearth = addHearthLight(house.scene);
 
   const skyRandom = rng(77);
   const sky = createSky({
@@ -899,7 +375,7 @@ export function createVillageScene(
     houseSun: hSun,
     windows: village.glow.window,
     houseWindow: house.glow.window,
-    half: look.half * V,
+    half: VILLAGE_HALF * V,
     random: skyRandom.next,
     still: opts.reducedMotion,
   });
@@ -911,7 +387,7 @@ export function createVillageScene(
     lines: WallLine[];
     x0: number;
   }
-  const H = look.half;
+  const H = VILLAGE_HALF;
   const wallLen = 2 * H * V;
   const wallH = WALL_H * V;
   const edge = -H * V - V / 2;
@@ -1110,16 +586,14 @@ export function createVillageScene(
     composer.setSize(w, h);
     bloom.resolution.set(w, h);
     const a = w / h;
-    const f0 =
-      current === village
-        ? 23.5 + (look.half - 12) * 1.8
-        : current === shrine
-          ? 13
-          : 17;
+    const f0 = current === village ? 23.5 : current === shrine ? 13 : 17;
     // the title card sits above the scene: widen a touch and slide the scene
     // down under it
-    const f = f0 * 1.14;
-    const s = f * 0.075;
+    // a phone fits the land's width instead: nothing is cut off at the sides
+    const wide = current === village ? 18.6 : current === shrine ? 14 : 12.6;
+    const narrow = f0 * 1.14 * a < wide;
+    const f = narrow ? wide / a : f0 * 1.14;
+    const s = f * (narrow ? 0.03 : 0.075);
     Object.assign(camera, {
       left: (-f * a) / 2,
       right: (f * a) / 2,
@@ -1363,7 +837,27 @@ export function createVillageScene(
       walker.frame(dt, t, { night: sky.night, rain: sky.raining });
     nameNearby();
     dimHome();
+    const dark = !!homeDark;
+    moveHorizon(camera, sky.night);
+    setLamps(sky.night, dark);
+    setHearth(sky.night, t, dark);
     const g = w.glow;
+    if (g.fall) {
+      // the falls: a ripple running down each column
+      const list = g.fall.userData.list as Vox[];
+      list.forEach((v, i) =>
+        g.fall.setColorAt(
+          i,
+          tmpC
+            .set(v.c)
+            .multiplyScalar(
+              (0.86 + 0.16 * Math.sin(t * 6 + v.y * 1.3 + (v.x - v.z) * 1.9)) *
+                (1.05 - sky.night * 0.3),
+            ),
+        ),
+      );
+      if (g.fall.instanceColor) g.fall.instanceColor.needsUpdate = true;
+    }
     if (g.pool) {
       const list = g.pool.userData.list as Vox[];
       list.forEach((v, i) =>
@@ -1440,7 +934,7 @@ export function createVillageScene(
       const k = (s.userData.phase + t * 0.15) % 1;
       s.position.set(
         9 * V + Math.sin(k * 4 + s.userData.phase * 9) * 0.2,
-        village.group.position.y + 11 * V + k * 3,
+        village.group.position.y + 10.2 * V + k * 3,
         1 * V,
       );
       s.material.opacity = Math.sin(k * Math.PI) * 0.35;

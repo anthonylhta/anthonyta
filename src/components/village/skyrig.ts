@@ -256,7 +256,7 @@ export function createSky(p: SkyParts): SkyRig {
       p.sun.intensity = now.sun;
       p.sun.color.copy(now.sunColour);
       p.sun.position.copy(now.from);
-      p.pool.intensity = 4 + night * 7;
+      p.pool.intensity = 8.4 + night * 14.7;
       p.houseHemi.intensity = 0.95 - night * 0.35;
       p.houseHemi.color.copy(now.hemiColour);
       p.houseSun.intensity = 0.15 + (1 - night) * 1.1;

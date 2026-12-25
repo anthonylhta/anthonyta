@@ -283,6 +283,7 @@ export function VillageClient({
   }, [wasLocked, vault.status]);
 
   const launch = useVillageHome();
+  const [listOpen, setListOpen] = useState(false);
   const places =
     where === "house"
       ? HOUSE_PLACES
@@ -296,7 +297,7 @@ export function VillageClient({
         ? shrine
           ? "the mind shrine · hover to read"
           : "the mind shrine · sealed"
-        : "the village · click a place";
+        : "gu yue village · click a place";
 
   return (
     <>
@@ -322,7 +323,7 @@ export function VillageClient({
         <button
           type="button"
           onClick={() => go("village")}
-          className="absolute left-4 top-4 border border-hairline px-2 py-1 text-xs text-fg hover:border-(--essence)"
+          className="absolute left-4 top-4 border border-hairline px-2 py-1 text-xs text-fg hover:border-(--essence) max-sm:top-44"
         >
           ← village
         </button>
@@ -338,34 +339,51 @@ export function VillageClient({
                 ? "the mind shrine"
                 : "the village"
           }
-          className="min-w-[270px] border border-hairline bg-bg/75 text-xs"
+          className="min-w-[270px] border max-sm:w-full border-hairline bg-bg/75 text-xs"
         >
-          <p className="border-b border-hairline px-2.5 py-1.5 text-[11px] text-muted">
+          <p className="border-b border-hairline px-2.5 py-1.5 text-[11px] text-muted max-sm:hidden">
             {heading}
           </p>
-          {places.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => activate(p)}
-              onMouseEnter={() => sceneRef.current?.highlight(p.id)}
-              onMouseLeave={() => sceneRef.current?.highlight(null)}
-              onFocus={() => sceneRef.current?.highlight(p.id)}
-              onBlur={() => sceneRef.current?.highlight(null)}
-              className={`flex w-full justify-between gap-4 px-2.5 py-0.5 text-left text-fg ${
-                hovered === p.id
-                  ? "bg-[color-mix(in_srgb,var(--essence)_12%,transparent)]"
-                  : ""
-              }`}
-            >
-              <span>{p.name}</span>
-              <span
-                className={hovered === p.id ? "text-(--essence)" : "text-muted"}
+          {/* on a phone the list folds to this one bar, so the place is in view */}
+          <button
+            type="button"
+            aria-expanded={listOpen}
+            onClick={() => setListOpen(!listOpen)}
+            className="flex w-full justify-between gap-4 px-2.5 py-2 text-left text-[11px] text-muted sm:hidden"
+          >
+            <span>{heading}</span>
+            <span>{listOpen ? "close ▴" : "places ▾"}</span>
+          </button>
+          <div className={listOpen ? "" : "max-sm:hidden"}>
+            {places.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setListOpen(false);
+                  activate(p);
+                }}
+                onMouseEnter={() => sceneRef.current?.highlight(p.id)}
+                onMouseLeave={() => sceneRef.current?.highlight(null)}
+                onFocus={() => sceneRef.current?.highlight(p.id)}
+                onBlur={() => sceneRef.current?.highlight(null)}
+                className={`flex w-full justify-between gap-4 px-2.5 py-0.5 text-left text-fg max-sm:py-1.5 ${
+                  hovered === p.id
+                    ? "bg-[color-mix(in_srgb,var(--essence)_12%,transparent)]"
+                    : ""
+                }`}
               >
-                {p.hint}
-              </span>
-            </button>
-          ))}
+                <span>{p.name}</span>
+                <span
+                  className={
+                    hovered === p.id ? "text-(--essence)" : "text-muted"
+                  }
+                >
+                  {p.hint}
+                </span>
+              </button>
+            ))}
+          </div>
         </nav>
 
         <div className="text-right text-[11px] leading-relaxed text-muted max-sm:flex max-sm:flex-wrap max-sm:gap-x-4">
