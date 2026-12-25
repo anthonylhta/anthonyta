@@ -714,10 +714,9 @@ export function glanceSummary(result: TripResult): GlanceSummary | null {
 // leave-by — the last run that still makes the shift
 // ---------------------------------------------------------------------------
 
-/** The owner's shift start, Sydney wall clock. His word (3pm–11pm), not
- *  derived from anything — change it here when the roster changes. */
+/** The time the leave-by line aims for, Sydney wall clock. */
 export const SHIFT_START_HM = "15:00";
-/** Arrive this many minutes before the shift (15:00 → arrive by 14:50). */
+/** Arrive this many minutes before it. */
 export const SHIFT_ARRIVE_MARGIN_MIN = 10;
 
 /** Sydney wall-clock `YYYY-MM-DD` + `HH:MM` → the instant. Unlike

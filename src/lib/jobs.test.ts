@@ -45,7 +45,7 @@ describe("jobs — normalizeJobsConfig", () => {
     apps: [
       {
         id: "a1",
-        company: "SNOOP",
+        company: "ORBIT",
         role: "junior software engineer",
         url: "https://example.com/jobs/1",
         events: [
@@ -104,7 +104,7 @@ describe("jobs — normalizeJobsConfig", () => {
 });
 
 describe("jobs — reading the log", () => {
-  const live = app("a1", "SNOOP", [
+  const live = app("a1", "ORBIT", [
     { date: "2026-08-20", kind: "applied" },
     { date: "2026-08-28", kind: "tech" },
   ]);
@@ -160,7 +160,7 @@ describe("jobs — reading the log", () => {
 
   it("filterApps matches company or role, case-insensitive; blank passes all", () => {
     const apps = [live, app("a6", "Harbour", [], "data platform")];
-    expect(filterApps(apps, "snoop")).toHaveLength(1);
+    expect(filterApps(apps, "orbit")).toHaveLength(1);
     expect(filterApps(apps, "PLATFORM")).toHaveLength(1);
     expect(filterApps(apps, "  ")).toHaveLength(2);
     expect(filterApps(apps, "zzz")).toHaveLength(0);
@@ -171,9 +171,9 @@ describe("jobs — waitingOn", () => {
   const today = "2026-09-25";
 
   it("names active rows quiet 14+ days, longest wait first, ties by company", () => {
-    const deloitte = app(
+    const delta = app(
       "d",
-      "Deloitte",
+      "Delta",
       [
         { date: "2026-08-20", kind: "applied" },
         { date: "2026-09-04", kind: "assessment" },
@@ -183,9 +183,9 @@ describe("jobs — waitingOn", () => {
     const acme = app("a", "Acme", [{ date: "2026-09-11", kind: "applied" }]);
     const beta = app("b", "Beta", [{ date: "2026-09-11", kind: "applied" }]);
     const old = app("o", "Old", [{ date: "2026-08-01", kind: "screen" }]);
-    expect(waitingOn([acme, deloitte, beta, old], today)).toEqual([
+    expect(waitingOn([acme, delta, beta, old], today)).toEqual([
       { company: "Old", role: "engineer", kind: "screen", days: 55 },
-      { company: "Deloitte", role: "graduate", kind: "assessment", days: 21 },
+      { company: "Delta", role: "graduate", kind: "assessment", days: 21 },
       { company: "Acme", role: "engineer", kind: "applied", days: 14 },
       { company: "Beta", role: "engineer", kind: "applied", days: 14 },
     ]);
