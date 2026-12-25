@@ -21,6 +21,7 @@ import { JOBS_PATH } from "./jobsstore";
 import { KEYSTORE_PATH } from "./inbox";
 import { LAYOUT_PATH } from "./layoutstore";
 import { MEALS_PATH } from "./mealsstore";
+import { ROUTINE_PATH } from "./routinestore";
 import { STUDY_PATH } from "./studystore";
 import { PRF_WRAP_PATH } from "./prfstore";
 import { PUSH_PATH } from "./pushstore";
@@ -114,6 +115,11 @@ describe("drift guards", () => {
       action: "rewrite",
       kind: "envelope",
       context: STUDY_PATH,
+    });
+    expect(classifyKey(ROUTINE_PATH)).toEqual({
+      action: "rewrite",
+      kind: "envelope",
+      context: ROUTINE_PATH,
     });
     // The aperture envelope: sealed by the sync script rather than a browser,
     // but MK-sealed AEV2 all the same — unclassified it silently blocked every

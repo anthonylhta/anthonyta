@@ -245,6 +245,12 @@ export const ROUTE_MANIFEST: RouteEntry[] = [
     methods: ["GET"],
   },
   {
+    routeKey: "/api/routine",
+    probe: "/api/routine",
+    shape: "owner-api",
+    methods: ["GET", "PUT"],
+  },
+  {
     routeKey: "/api/weather",
     probe: "/api/weather",
     shape: "owner-api",
