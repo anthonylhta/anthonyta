@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   DRAWN_SUN,
+  IDLE_AFTER_MS,
   clockHour,
   drawnHour,
+  frameDue,
   skyLook,
   sydneySun,
 } from "./villagesky";
@@ -54,5 +56,30 @@ describe("skyLook", () => {
     for (const c of [3, 45, 48, 71, 86]) expect(skyLook(c)).toBe("cloud");
     for (const c of [51, 57, 61, 67, 80, 82, 95, 99])
       expect(skyLook(c)).toBe("rain");
+  });
+});
+
+describe("frameDue", () => {
+  const perSecond = (hz: number, touchedAgo: number) => {
+    let last = 0;
+    let drawn = 0;
+    for (let i = 1; i <= hz * 10; i++) {
+      const now = 1e6 + (i * 1000) / hz;
+      if (!frameDue(now, last, now - touchedAgo)) continue;
+      last = now;
+      drawn++;
+    }
+    return drawn / 10;
+  };
+  it("draws every frame while the scene is being touched", () => {
+    expect(perSecond(60, 100)).toBe(60);
+    expect(perSecond(144, 100)).toBe(144);
+  });
+  it("settles near 30 a second once left alone, whatever the screen", () => {
+    for (const hz of [60, 120, 144]) {
+      const fps = perSecond(hz, IDLE_AFTER_MS + 1);
+      expect(fps).toBeGreaterThanOrEqual(27);
+      expect(fps).toBeLessThanOrEqual(31);
+    }
   });
 });

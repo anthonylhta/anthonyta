@@ -31,7 +31,7 @@ import {
   type VillageWhere,
   type WallLine,
 } from "@/lib/village";
-import type { SkyLook } from "@/lib/villagesky";
+import { frameDue, type SkyLook } from "@/lib/villagesky";
 import {
   SHRINE_BG,
   SHRINE_GAIN,
@@ -1130,6 +1130,10 @@ export function createVillageScene(
   let steaming = false;
   let showAll = false;
   let lastActive = -1e9;
+  /** The last time anything was touched — the scene slows down after it. */
+  let lastTouch = performance.now();
+  let lastFrame = 0;
+  const touch = () => (lastTouch = performance.now());
   const cursor = { x: -1e4, y: -1e4 };
   const tilt = { x: 0, y: 0 };
 
@@ -1205,6 +1209,7 @@ export function createVillageScene(
     const target =
       where === "house" ? house : where === "shrine" ? shrine : village;
     if (switching || current === target) return;
+    touch();
     switching = true;
     setHover(null, null);
     zoomTarget = 1.6;
@@ -1224,6 +1229,7 @@ export function createVillageScene(
   // --- input ---
   const onMove = (ev: PointerEvent) => {
     lastActive = performance.now();
+    touch();
     const p = local(ev);
     cursor.x = p.x;
     cursor.y = p.y;
@@ -1239,6 +1245,7 @@ export function createVillageScene(
   };
   // hold Alt to see every name at once
   const onKeyDown = (e: KeyboardEvent) => {
+    touch();
     if (e.key === "Alt") {
       e.preventDefault();
       showAll = true;
@@ -1438,8 +1445,15 @@ export function createVillageScene(
     }
     composer.render();
   };
-  // stop drawing while the window is hidden — the app stays open all day
-  const run = () => renderer.setAnimationLoop(document.hidden ? null : tick);
+  // the app stays open all day: nothing is drawn while the window is hidden, and
+  // an untouched scene runs at about half speed
+  const paced = () => {
+    const now = performance.now();
+    if (!frameDue(now, lastFrame, lastTouch)) return;
+    lastFrame = now;
+    tick();
+  };
+  const run = () => renderer.setAnimationLoop(document.hidden ? null : paced);
   const onVisibility = () => {
     clock.getDelta();
     run();
@@ -1464,6 +1478,7 @@ export function createVillageScene(
     },
     setSky: sky.set,
     highlight(id) {
+      touch();
       if (!switching) setHover(id, null);
     },
     go,

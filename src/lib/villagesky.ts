@@ -1,7 +1,7 @@
 /**
  * The village's sky, decided as plain numbers: when the sun is up in Sydney on a
- * given day, where in the drawn day an hour falls, and what the weather
- * code looks like from the square.
+ * given day, where in the drawn day an hour falls, what the weather code looks
+ * like from the square, and how often an untouched scene is worth redrawing.
  * `components/village/skyrig` turns these into light; nothing here knows WebGL.
  */
 import { SYDNEY } from "@/lib/weather";
@@ -92,4 +92,19 @@ export function skyLook(code: number): SkyLook {
   if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95)
     return "rain";
   return code <= 2 ? "clear" : "cloud";
+}
+
+/** How long after the last touch the scene drops to its idle pace. */
+export const IDLE_AFTER_MS = 4000;
+/** The least time between idle frames: about 30 a second on any screen. */
+const IDLE_FRAME_MS = 30;
+
+/** Whether a frame is worth drawing. The app stays open all day, so an untouched
+ *  scene runs at about half speed; any touch brings the screen's own rate back. */
+export function frameDue(
+  now: number,
+  lastFrame: number,
+  lastTouch: number,
+): boolean {
+  return now - lastTouch < IDLE_AFTER_MS || now - lastFrame >= IDLE_FRAME_MS;
 }
