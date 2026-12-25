@@ -131,9 +131,10 @@ export function useAgenda(offline: boolean, today: string): Agenda {
   async function putConfig(
     next: AgendaConfig,
     existed: boolean,
-  ): Promise<"ok" | "conflict" | "failed"> {
+  ): Promise<AgendaConfig | "conflict" | "failed"> {
     // Bump the sealed write counter (58b); prior = the newer of loaded state
-    // and next itself (a 409-dance rebuild carries the fresher seq).
+    // and next itself (a 409-dance rebuild carries the fresher seq). What was
+    // written goes back to the caller to keep, so the next save counts on from it.
     next = { ...next, seq: Math.max(nextSeq(cfg ?? {}), nextSeq(next)) };
     const bytes = new TextEncoder().encode(JSON.stringify(next));
     const sealed = await vault.sealItem(
@@ -151,7 +152,7 @@ export function useAgenda(offline: boolean, today: string): Agenda {
     });
     if (res.status === 409) return "conflict";
     if (res.ok) rememberSavedSeq("agenda", next);
-    return res.ok ? "ok" : "failed";
+    return res.ok ? next : "failed";
   }
 
   async function fetchConfigFresh(): Promise<AgendaConfig> {
@@ -190,11 +191,11 @@ export function useAgenda(offline: boolean, today: string): Agenda {
         base = await fetchConfigFresh();
         result = await putConfig(next(base), true);
       }
-      if (result !== "ok") {
+      if (typeof result === "string") {
         setNotice("could not save — try again");
         return false;
       }
-      setCfg(next(base));
+      setCfg(result);
       setConfigExisted(true);
       return true;
     } catch {

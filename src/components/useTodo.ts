@@ -117,9 +117,10 @@ export function useTodo(offline: boolean): Todo {
   async function putConfig(
     next: TodoConfig,
     existed: boolean,
-  ): Promise<"ok" | "conflict" | "failed"> {
+  ): Promise<TodoConfig | "conflict" | "failed"> {
     // Bump the sealed write counter (58b); prior = the newer of loaded state
-    // and next itself (a 409-dance rebuild carries the fresher seq).
+    // and next itself (a 409-dance rebuild carries the fresher seq). What was
+    // written goes back to the caller to keep, so the next save counts on from it.
     next = { ...next, seq: Math.max(nextSeq(cfg ?? {}), nextSeq(next)) };
     const bytes = new TextEncoder().encode(JSON.stringify(next));
     const sealed = await vault.sealItem(
@@ -137,7 +138,7 @@ export function useTodo(offline: boolean): Todo {
     });
     if (res.status === 409) return "conflict";
     if (res.ok) rememberSavedSeq("todo", next);
-    return res.ok ? "ok" : "failed";
+    return res.ok ? next : "failed";
   }
 
   async function fetchConfigFresh(): Promise<TodoConfig> {
@@ -166,8 +167,8 @@ export function useTodo(offline: boolean): Todo {
         base = await fetchConfigFresh();
         result = await putConfig(apply(base), true);
       }
-      if (result !== "ok") return false;
-      setCfg(apply(base));
+      if (typeof result === "string") return false;
+      setCfg(result);
       setConfigExisted(true);
       return true;
     } catch {

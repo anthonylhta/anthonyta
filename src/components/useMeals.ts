@@ -119,9 +119,10 @@ export function useMeals(offline: boolean): Meals {
   async function putConfig(
     next: MealsConfig,
     existed: boolean,
-  ): Promise<"ok" | "conflict" | "failed"> {
+  ): Promise<MealsConfig | "conflict" | "failed"> {
     // Bump the sealed write counter (58b); prior = the newer of loaded state
-    // and next itself (a 409-dance rebuild carries the fresher seq).
+    // and next itself (a 409-dance rebuild carries the fresher seq). What was
+    // written goes back to the caller to keep, so the next save counts on from it.
     next = { ...next, seq: Math.max(nextSeq(cfg ?? {}), nextSeq(next)) };
     const bytes = new TextEncoder().encode(JSON.stringify(next));
     const sealed = await vault.sealItem(
@@ -139,7 +140,7 @@ export function useMeals(offline: boolean): Meals {
     });
     if (res.status === 409) return "conflict";
     if (res.ok) rememberSavedSeq("meals", next);
-    return res.ok ? "ok" : "failed";
+    return res.ok ? next : "failed";
   }
 
   async function fetchConfigFresh(): Promise<MealsConfig> {
@@ -181,11 +182,11 @@ export function useMeals(offline: boolean): Meals {
         base = await fetchConfigFresh();
         result = await putConfig(applyAll(base), true);
       }
-      if (result !== "ok") {
+      if (typeof result === "string") {
         setNotice("could not save — try again");
         return false;
       }
-      setCfg(applyAll(base));
+      setCfg(result);
       setConfigExisted(true);
       return true;
     } catch {

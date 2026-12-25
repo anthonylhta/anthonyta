@@ -119,10 +119,12 @@ export function useFin(offline: boolean): Fin {
   async function putConfig(
     next: FinConfig,
     existed: boolean,
-  ): Promise<"ok" | "conflict" | "failed"> {
+  ): Promise<FinConfig | "conflict" | "failed"> {
     // Bump the sealed write counter (58b). The prior is whichever is newer of
     // the loaded state and `next` itself (a 409-dance rebuild derives from a
     // fresh fetch that carries the fresher seq).
+    // What was written goes back to the caller to keep, so the next save counts
+    // on from it.
     next = { ...next, seq: Math.max(nextSeq(cfg ?? {}), nextSeq(next)) };
     const bytes = new TextEncoder().encode(JSON.stringify(next));
     const sealed = await vault.sealItem(
@@ -140,7 +142,7 @@ export function useFin(offline: boolean): Fin {
     });
     if (res.status === 409) return "conflict";
     if (res.ok) rememberSavedSeq("fin", next);
-    return res.ok ? "ok" : "failed";
+    return res.ok ? next : "failed";
   }
 
   async function fetchConfigFresh(): Promise<FinConfig> {
@@ -166,8 +168,8 @@ export function useFin(offline: boolean): Fin {
         base = await fetchConfigFresh();
         result = await putConfig(apply(base), true);
       }
-      if (result !== "ok") return false;
-      setCfg(apply(base));
+      if (typeof result === "string") return false;
+      setCfg(result);
       setConfigExisted(true);
       return true;
     } catch {
