@@ -7,6 +7,7 @@ import { MeSealed } from "@/components/MeSealed";
 import { useAgenda } from "@/components/useAgenda";
 import { useApertureDoc } from "@/components/useApertureDoc";
 import { useMeals } from "@/components/useMeals";
+import { useRoutine } from "@/components/useRoutine";
 import { useTodo } from "@/components/useTodo";
 import { sydneyToday } from "@/lib/fin";
 import type { RiQuote } from "@/lib/quotes";
@@ -25,6 +26,7 @@ import {
   type AgendaWallStatus,
   type Place,
 } from "@/lib/village";
+import { mealsFrom } from "@/lib/routine";
 import { clockHour, skyLook } from "@/lib/villagesky";
 import type { VillageScene, Where } from "./scene";
 
@@ -112,6 +114,7 @@ export function VillageClient({
   const agenda = useAgenda(offline, today);
   const todo = useTodo(offline);
   const meals = useMeals(offline);
+  const routine = useRoutine(offline);
 
   // --- what the scene draws ---
   const agendaStatus: AgendaWallStatus = offline ? "offline" : agenda.status;
@@ -131,7 +134,7 @@ export function VillageClient({
     [glance, rankWord],
   );
   const lantern = lanternLit(todo.cfg);
-  const steam = kitchenSteams(meals.cfg, today);
+  const steam = kitchenSteams(meals.cfg, today, now, mealsFrom(routine.cfg));
 
   // the shrine reads the sealed document; the money rider stays closed
   const aperture = useApertureDoc(offline, { fin: false });

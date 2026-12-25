@@ -451,7 +451,14 @@ export function lanternLit(cfg: TodoConfig | null): boolean {
 }
 
 /** The kitchen steams while nothing has been logged for today — the meal log
- *  calling. Unreadable → no steam, for the same reason as the lantern. */
-export function kitchenSteams(cfg: MealsConfig | null, today: string): boolean {
-  return cfg !== null && entriesFor(cfg, today).length === 0;
+ *  calling — but not before `from`: past midnight the day is new and nobody has
+ *  missed a meal yet. Unreadable → no steam, for the same reason as the lantern. */
+export function kitchenSteams(
+  cfg: MealsConfig | null,
+  today: string,
+  now: string | null,
+  from: string,
+): boolean {
+  if (cfg === null || now === null || now < from) return false;
+  return entriesFor(cfg, today).length === 0;
 }

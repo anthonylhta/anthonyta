@@ -226,9 +226,16 @@ describe("ambient signals", () => {
       ...EMPTY_MEALS_CONFIG,
       entries: [{ id: "m", date: TODAY, foodId: "f", qty: 1 }],
     };
-    expect(kitchenSteams(EMPTY_MEALS_CONFIG, TODAY)).toBe(true);
-    expect(kitchenSteams(logged, TODAY)).toBe(false);
-    expect(kitchenSteams(null, TODAY)).toBe(false);
+    const at = (cfg: MealsConfig | null, now: string | null) =>
+      kitchenSteams(cfg, TODAY, now, "09:00");
+    expect(at(EMPTY_MEALS_CONFIG, "13:00")).toBe(true);
+    expect(at(logged, "13:00")).toBe(false);
+    expect(at(null, "13:00")).toBe(false);
+    // a new day just past midnight isn't a missed meal
+    expect(at(EMPTY_MEALS_CONFIG, "02:15")).toBe(false);
+    expect(at(EMPTY_MEALS_CONFIG, "08:59")).toBe(false);
+    expect(at(EMPTY_MEALS_CONFIG, "09:00")).toBe(true);
+    expect(at(EMPTY_MEALS_CONFIG, null)).toBe(false);
   });
 });
 
