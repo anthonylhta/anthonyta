@@ -283,9 +283,11 @@ export function TransitClient({ offline }: { offline: boolean }) {
   async function putConfig(
     next: TransitConfig,
     existed: boolean,
-  ): Promise<"ok" | "conflict" | "failed"> {
+  ): Promise<TransitConfig | "conflict" | "failed"> {
     // Bump the sealed write counter (58b); prior = the newer of loaded state
     // and next itself (a 409-dance rebuild carries the fresher seq).
+    // What was written goes back to the caller to keep, so the next save counts
+    // on from it.
     next = { ...next, seq: Math.max(nextSeq(cfg ?? {}), nextSeq(next)) };
     const bytes = new TextEncoder().encode(JSON.stringify(next));
     const sealed = await vault.sealItem(
@@ -303,7 +305,7 @@ export function TransitClient({ offline }: { offline: boolean }) {
     });
     if (res.status === 409) return "conflict";
     if (res.ok) rememberSavedSeq("transit", next);
-    return res.ok ? "ok" : "failed";
+    return res.ok ? next : "failed";
   }
 
   async function fetchConfigFresh(): Promise<TransitConfig> {
@@ -329,8 +331,8 @@ export function TransitClient({ offline }: { offline: boolean }) {
         base = await fetchConfigFresh();
         result = await putConfig(apply(base), true);
       }
-      if (result !== "ok") return false;
-      setCfg(apply(base));
+      if (typeof result === "string") return false;
+      setCfg(result);
       setConfigExisted(true);
       return true;
     } catch {
