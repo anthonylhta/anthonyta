@@ -4,8 +4,8 @@
  * him above, and a low step (the house's plinth, the pavilion's base) can be
  * climbed. Pure, so every place's reachability is testable without WebGL.
  */
-import { VILLAGE_HALF } from "@/lib/village";
 import type { Cell } from "@/lib/villagelife";
+import type { Area } from "@/lib/villageplace";
 
 export interface Ground {
   has: (x: number, y: number, z: number) => boolean;
@@ -25,11 +25,7 @@ export interface Walk {
 /** What he may step up onto; everything else one voxel high is in the way. */
 const STEPS = new Set(["house", "library", "shrine"]);
 
-function makeWalk(
-  K: Ground,
-  bounds: { x: [number, number]; z: [number, number] },
-  steps: boolean,
-): Walk {
+function makeWalk(K: Ground, bounds: Area, steps: boolean): Walk {
   const key = (x: number, z: number) => `${x},${z}`;
   const cells = new Map<string, { x: number; z: number; y: number }>();
   // the formation array is glow laid into the ground: solid enough to stand on
@@ -117,12 +113,6 @@ function makeWalk(
   return { at, nearest, path };
 }
 
-export const squareGround = (K: Ground) =>
-  makeWalk(
-    K,
-    { x: [-VILLAGE_HALF, VILLAGE_HALF], z: [-VILLAGE_HALF, VILLAGE_HALF] },
-    true,
-  );
+export const squareGround = (K: Ground, area: Area) => makeWalk(K, area, true);
 
-export const houseGround = (K: Ground) =>
-  makeWalk(K, { x: [-7, 6], z: [-6, 5] }, false);
+export const houseGround = (K: Ground, area: Area) => makeWalk(K, area, false);

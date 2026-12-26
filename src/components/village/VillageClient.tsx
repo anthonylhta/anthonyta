@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useVault } from "@/app/files/useVault";
 import { MeSealed } from "@/components/MeSealed";
@@ -15,8 +22,7 @@ import { RoutineHours } from "./RoutineHours";
 import { useCircleRead } from "./useCircleRead";
 import { setVillageHome, useVillageHome } from "./useVillageHome";
 import {
-  HOUSE_PLACES,
-  VILLAGE_PLACES,
+  LOOKS,
   agendaWall,
   kitchenSteams,
   lanternLit,
@@ -29,6 +35,7 @@ import {
 } from "@/lib/village";
 import { mealsFrom } from "@/lib/routine";
 import { LEFT_KEY, formatLeft, parseLeft, whatHeDoes } from "@/lib/villagelife";
+import { VILLAGE_AT, placeRank } from "@/lib/villageplace";
 import { clockHour, skyLook } from "@/lib/villagesky";
 import type { VillageScene, Where } from "./scene";
 
@@ -131,9 +138,23 @@ export function VillageClient({
       }),
     [agendaStatus, agenda.cfg, today, now, agenda.seqAlarm],
   );
+  // The place is the current rank's. Looking back shows the last one left behind,
+  // in its own colours, until the page is opened again.
+  const rankNow = villageRank(glance?.rank);
+  const [lookingBack, setLookingBack] = useState(false);
+  const canLookBack = placeRank(rankNow) > 1;
+  const rank = lookingBack && canLookBack ? 1 : rankNow;
+  const place = VILLAGE_AT[placeRank(rank)];
   const rightWall = useMemo(
-    () => rankWall({ rank: glance?.rank ?? null, shade: rankWord }),
-    [glance, rankWord],
+    () =>
+      rank === rankNow
+        ? rankWall({
+            place: place.wall,
+            rank: glance?.rank ?? null,
+            shade: rankWord,
+          })
+        : rankWall({ place: place.wall, rank, shade: null }),
+    [glance, rankWord, rank, rankNow, place],
   );
   const lantern = lanternLit(todo.cfg);
   const steam = kitchenSteams(meals.cfg, today, now, mealsFrom(routine.cfg));
@@ -175,11 +196,11 @@ export function VillageClient({
   // --- the scene ---
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<VillageScene | null>(null);
-  const [ready, setReady] = useState(false);
+  // counts the scenes built, so each new one is told everything again
+  const [ready, setReady] = useState(0);
   const [failed, setFailed] = useState(false);
   const [where, setWhere] = useState<Where>("village");
   const [hovered, setHovered] = useState<string | null>(null);
-  const rank = villageRank(glance?.rank);
 
   // --- going places ---
   const go = (to: Where) => {
@@ -235,7 +256,7 @@ export function VillageClient({
           onWhere: setWhere,
         });
         sceneRef.current = scene;
-        setReady(true);
+        setReady((n) => n + 1);
       } catch (err) {
         // no WebGL (or a driver that refuses it): the place list still works
         console.error("[village] scene failed:", err);
@@ -286,21 +307,28 @@ export function VillageClient({
   const [listOpen, setListOpen] = useState(false);
   const places =
     where === "house"
-      ? HOUSE_PLACES
+      ? place.house
       : where === "shrine"
         ? shrinePlaces(shrine).filter((p) => !p.unlisted)
-        : VILLAGE_PLACES;
+        : place.square;
   const heading =
     where === "house"
-      ? "your house · click a thing"
+      ? `${place.home} · click a thing`
       : where === "shrine"
         ? shrine
           ? "the mind shrine · hover to read"
           : "the mind shrine · sealed"
-        : "gu yue village · click a place";
+        : `${place.name} · click a place`;
 
   return (
-    <>
+    <div
+      className="contents"
+      style={
+        lookingBack
+          ? ({ "--essence": LOOKS[rank].essence } as CSSProperties)
+          : undefined
+      }
+    >
       <div ref={hostRef} className="absolute inset-0" />
 
       {/* the title card — the me-block, set over the scene */}
@@ -325,7 +353,7 @@ export function VillageClient({
           onClick={() => go("village")}
           className="absolute left-4 top-4 border border-hairline px-2 py-1 text-xs text-fg hover:border-(--essence) max-sm:top-44"
         >
-          ← village
+          {place.back}
         </button>
       )}
 
@@ -334,10 +362,10 @@ export function VillageClient({
         <nav
           aria-label={
             where === "house"
-              ? "your house"
+              ? place.home
               : where === "shrine"
                 ? "the mind shrine"
-                : "the village"
+                : place.name
           }
           className="min-w-[270px] border max-sm:w-full border-hairline bg-bg/75 text-xs"
         >
@@ -383,6 +411,20 @@ export function VillageClient({
                 </span>
               </button>
             ))}
+            {canLookBack && where === "village" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setListOpen(false);
+                  setLookingBack(!lookingBack);
+                }}
+                className="w-full border-t border-hairline px-2.5 py-1 text-left text-muted hover:text-(--essence) max-sm:py-2"
+              >
+                {lookingBack
+                  ? `return · ${VILLAGE_AT[placeRank(rankNow)].name}`
+                  : `look back · ${VILLAGE_AT[1].name}`}
+              </button>
+            )}
           </div>
         </nav>
 
@@ -415,7 +457,7 @@ export function VillageClient({
           </button>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
