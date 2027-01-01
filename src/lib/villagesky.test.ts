@@ -5,6 +5,7 @@ import {
   clockHour,
   drawnHour,
   frameDue,
+  seasonOf,
   skyLook,
   sydneySun,
 } from "./villagesky";
@@ -81,5 +82,21 @@ describe("frameDue", () => {
       expect(fps).toBeGreaterThanOrEqual(27);
       expect(fps).toBeLessThanOrEqual(31);
     }
+  });
+});
+
+describe("seasonOf", () => {
+  it("turns on the first of March, June, September and December", () => {
+    for (const [day, season] of [
+      ["2027-02-28", "summer"],
+      ["2027-03-01", "autumn"],
+      ["2027-05-31", "autumn"],
+      ["2027-06-01", "winter"],
+      ["2027-08-31", "winter"],
+      ["2027-09-01", "spring"],
+      ["2027-11-30", "spring"],
+      ["2027-12-01", "summer"],
+    ])
+      expect(seasonOf(day), day).toBe(season);
   });
 });

@@ -27,7 +27,7 @@ import {
   type WallLine,
 } from "@/lib/village";
 import type { Doing, LeftAt } from "@/lib/villagelife";
-import { frameDue, type SkyLook } from "@/lib/villagesky";
+import { frameDue, seasonOf, type SkyLook } from "@/lib/villagesky";
 import {
   SHRINE_BG,
   SHRINE_GAIN,
@@ -37,6 +37,9 @@ import {
 } from "./shrine";
 import { VILLAGE_AT, placeRank } from "@/lib/villageplace";
 import { createFinish } from "./finish";
+import { createMountains } from "./mountains";
+import { pieceMesh } from "./piecemesh";
+import { YEAR, createSeasons } from "./seasons";
 import { SETTINGS } from "./settings";
 import { createSky } from "./skyrig";
 import { kit, rng, type Glow, type Kit, type Vox } from "./voxels";
@@ -128,6 +131,10 @@ interface World {
   markers: Marker[];
 }
 
+/** The corner of a room built of pieces, and its eaves. */
+const ROOM = { left: -7.5 * V, back: -6.5 * V, eaves: 8.4 * V };
+/** Under a house's floor, where its bit of ground is out in the weather. */
+const GROUND_BELOW = -3 * V;
 const WALL_H = 18; // voxels
 const WALL_PX = 32; // canvas px per voxel
 
@@ -271,6 +278,13 @@ export function createVillageScene(
     K.vox.forEach((v) => grow(v.t, v.x, v.y, v.z));
     K.glows.forEach((g) => grow(g.t, g.x, g.y, g.z, g.s));
     fine.forEach((v) => grow(v.t, v.x, v.y, v.z, v.s));
+    if (!K.pieces.length) return;
+    const mesh = pieceMesh(K.pieces, V, ROOM, finish.snow);
+    world.group.add(mesh);
+    world.pickables.push(mesh);
+    for (const p of K.pieces)
+      for (const s of [-0.5, 0.5])
+        grow(p.t, p.x + p.w * s, p.y + p.h * s, p.z + p.d * s, 0);
   };
 
   const village = makeWorld(place.square, new THREE.Vector3(0, 1.2, 0));
@@ -284,7 +298,7 @@ export function createVillageScene(
   realise(house, houseKit);
   // the shrine keeps its flat calm light
   finish.shade(village.pickables[0], villageKit, setting.lamplit);
-  finish.shade(house.pickables[0], houseKit, false);
+  finish.shade(house.pickables[0], houseKit, false, GROUND_BELOW);
   if (setting.lamplit) {
     if (village.glow.flower) finish.sway(village.glow.flower);
     if (village.glow.pool) finish.water(village.glow.pool, villageKit);
@@ -363,7 +377,16 @@ export function createVillageScene(
     essence: look.essence,
     still: opts.reducedMotion,
   });
+  const mountains = setting.mountains ? createMountains() : null;
+  const turnYear = setting.mountains
+    ? createSeasons(
+        village.scene,
+        [village, house].flatMap((w) => [w.pickables[0], w.glow.flower]),
+        opts.reducedMotion,
+      )
+    : null;
   let hour = 13;
+  let season = seasonOf("2026-01-01");
   // house light: a dim room, window daylight, the stove and the lamp
   const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
   const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
@@ -862,12 +885,18 @@ export function createVillageScene(
       walker.frame(dt, t, { night: sky.night, rain: sky.raining });
     nameNearby();
     dimHome();
-    const moment = { camera, night: sky.night, t, dark: !!homeDark };
+    const snow = turnYear && YEAR[season].snow ? 1 : 0;
+    const moment = { camera, night: sky.night, t, dark: !!homeDark, snow };
+    turnYear?.({ season, t, night: sky.night, rain: sky.raining });
+    if (w !== shrine) {
+      mountains?.show(w.scene, w === house ? 1.2 : 0);
+      mountains?.frame({ ...moment, sun: sun.color });
+    }
     lightSquare(moment);
     lightHouse(moment);
     finish.frame(moment);
     if (w === village)
-      live?.({ dt, t, hour, night: sky.night, rain: sky.raining });
+      live?.({ dt, t, hour, night: sky.night, rain: sky.raining, season });
     const g = w.glow;
     if (g.fall) {
       // the falls: a ripple running down each column
@@ -1084,6 +1113,7 @@ export function createVillageScene(
     },
     setSky(day, h, weather) {
       hour = h;
+      season = seasonOf(day);
       sky.set(day, h, weather);
     },
     setDoing: walker.setDoing,

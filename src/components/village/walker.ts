@@ -103,6 +103,8 @@ export function createWalker(o: WalkerOptions): Walker {
   let y = 0;
   let face = Math.PI / 4;
   let turn: number | undefined;
+  /** How high the bed or the stool he is on holds him. */
+  let up = 0;
   let pose: Pose = "stand";
   let path: Cell[] = [];
   let speed = 0;
@@ -184,6 +186,7 @@ export function createWalker(o: WalkerOptions): Walker {
       if (s.pose === "sleep" || s.pose === "perch") [x, z] = s.cell;
       pose = s.pose;
       turn = s.face;
+      up = s.up ?? (s.pose === "perch" ? 1 : 0);
     };
     if (now || s.pose === "sleep") {
       stop();
@@ -409,16 +412,15 @@ export function createWalker(o: WalkerOptions): Walker {
 
       const doingNow = moving ?? pose;
       const floor =
-        doingNow === "sleep"
-          ? 2
-          : doingNow === "perch"
-            ? 1
-            : (stage.walk?.at(x, z) ?? 0);
+        doingNow === "sleep" || doingNow === "perch"
+          ? up
+          : (stage.walk?.at(x, z) ?? 0);
       y =
         doingNow === "sleep"
           ? floor
           : y + (floor - y) * (1 - Math.exp(-dt * 16));
-      if (doingNow === "sleep") face = turn = Math.PI / 2; // head to the headboard
+      // laid down with his head to the headboard, never turning into place
+      if (doingNow === "sleep" && turn !== undefined) face = turn;
       if (turn !== undefined) {
         const d = Math.atan2(Math.sin(turn - face), Math.cos(turn - face));
         face += d * (o.still ? 1 : 1 - Math.exp(-dt * 12));

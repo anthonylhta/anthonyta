@@ -1,11 +1,10 @@
 /**
  * The light round Gu Yue Village: the moon, the lamps by the houses, the hearth
- * inside, and the mountains on the horizon. Each returns the function that moves it each frame.
+ * inside. Each returns the function that moves it each frame.
  */
 import * as THREE from "three";
-import { addHorizon, flicker, warmLight, type Horizon } from "./horizon";
+import { flicker, warmLight } from "./horizon";
 import type { SquareLights } from "./settings";
-import type { Rng } from "./voxels";
 
 const SLATE = new THREE.Color("#7f9bd6");
 /** The moon stands to one side, so the roofs and the two walls come apart. */
@@ -53,64 +52,18 @@ export function addLamps(scene: THREE.Scene) {
         i === 0 && dark ? 0 : p.userData.k * night * (0.9 - night * 0.54);
     });
 }
-/** The mountain's other peaks, and the two rival villages' lights. */
-export function addPeaks(scene: THREE.Scene, r: Rng) {
-  const body: Horizon["body"] = [];
-  const lit: Horizon["lit"] = [];
-  const ridge = (i: number, a: number[][]) =>
-    a.reduce((m, [c, h, w]) => Math.max(m, h - Math.abs(i - c) * w), 0);
-  const layers = [
-    {
-      z: -2,
-      c: ["#26302c", "#1f2824"],
-      a: [
-        [-4, 21, 1.5],
-        [12, 15, 1.2],
-        [-17, 11, 1.1],
-      ],
-    },
-    {
-      z: 0,
-      c: ["#1c2723", "#17201c"],
-      a: [
-        [7, 12, 0.9],
-        [-12, 9, 0.7],
-        [20, 7, 0.7],
-      ],
-    },
-  ];
-  for (const l of layers)
-    for (let i = -23; i <= 25; i++) {
-      const t = Math.round(ridge(i, l.a) + Math.sin(i * 1.9) * 0.8);
-      for (let j = -2; j <= t; j++)
-        if (j > 3 || r.next() > (4 - j) * 0.2)
-          body.push([i, j, l.z, l.c[j > t - 4 ? 0 : 1]]);
-    }
-  for (const [c, y] of [
-    [7, 5],
-    [-12, 4],
-  ])
-    for (let q = 0; q < 17; q++)
-      lit.push([
-        c + Math.round((r.next() - 0.5) * 9),
-        y + Math.round((r.next() - 0.5) * 4),
-      ]);
-  return addHorizon(scene, r, {
-    body,
-    lit,
-    lights: ["#f5a524", "#f0c27a"],
-    right: 15.5,
-    up: -0.6,
-  });
-}
 
 /** The hearth and the hanging lanterns inside the house. */
 export function addHearthLight(scene: THREE.Scene) {
-  const hearth = warmLight(scene, [0, 2.6, -0.4], "#ff9a55", 9);
-  const near = warmLight(scene, [-1, 5, 4], "#ffb45e", 6);
-  const far = warmLight(scene, [-1, 5.4, -4], "#ffb45e", 6);
+  const hearth = warmLight(scene, [0, 2.9, -0.4], "#ffc08a", 11);
+  const near = warmLight(scene, [-4.4, 5.6, 2.9], "#ffc98e", 7);
+  const far = warmLight(scene, [-3.2, 5.8, -4.6], "#ffc98e", 7);
+  // a little more air than the sky alone gives, so the colours come apart
+  const air = new THREE.HemisphereLight("#f3e6cc", "#221c14");
+  scene.add(air);
   return (night: number, t: number, dark: boolean) => {
+    air.intensity = 0.15 + night * 0.15;
     hearth.intensity = (4 + night * 7) * flicker(t) * (dark ? 0.45 : 1);
-    near.intensity = far.intensity = (1 + night * 3) * (dark ? 0.25 : 1);
+    near.intensity = far.intensity = (0.7 + night * 1.7) * (dark ? 0.25 : 1);
   };
 }

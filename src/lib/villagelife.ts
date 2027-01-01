@@ -28,6 +28,8 @@ export interface Spot {
   pose: Pose;
   /** Which way he faces, in radians from +z towards +x. */
   face?: number;
+  /** How high he is there, in voxels, when it is furniture. */
+  up?: number;
 }
 
 export type Doing =

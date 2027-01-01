@@ -4,6 +4,8 @@
  * data, so a place can be built and tested without WebGL.
  */
 
+import type { Piece } from "./pieces";
+
 export interface Vox {
   x: number;
   y: number;
@@ -38,6 +40,7 @@ export type Rng = ReturnType<typeof rng>;
 export function kit(r: Rng) {
   const vox = new Map<string, Vox>();
   const glows: Glow[] = [];
+  const pieces: Piece[] = [];
   const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
   const colour = (c: Colour, x: number, y: number, z: number) =>
     typeof c === "function" ? c(x, y, z) : Array.isArray(c) ? r.pick(c) : c;
@@ -66,6 +69,7 @@ export function kit(r: Rng) {
   return {
     vox,
     glows,
+    pieces,
     put,
     box,
     del: (x: number, y: number, z: number) => vox.delete(key(x, y, z)),

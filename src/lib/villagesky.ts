@@ -85,6 +85,16 @@ export function clockHour(now: string): number {
   return h + m / 60;
 }
 
+export type Season = "spring" | "summer" | "autumn" | "winter";
+
+/** Sydney's season on a `YYYY-MM-DD` day, turning on the first of the month. */
+export function seasonOf(day: string): Season {
+  const month = Number(day.slice(5, 7));
+  if (month <= 2 || month === 12) return "summer";
+  if (month <= 5) return "autumn";
+  return month <= 8 ? "winter" : "spring";
+}
+
 export type SkyLook = "clear" | "cloud" | "rain";
 
 /** A WMO weather code as the village draws it. */

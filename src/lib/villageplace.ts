@@ -108,11 +108,11 @@ const GU_YUE: VillagePlace = {
     ],
   },
   houseDay: {
-    locked: [{ cell: [-1, 0], pose: "sit", face: CAMERA }],
+    locked: [{ cell: [-2, 0], pose: "sit", face: CAMERA }],
     work: null,
     event: [{ cell: [-7, -2], pose: "stand", face: 0.9 }],
     training: [{ cell: [-4, -4], pose: "lift", face: CAMERA }],
-    asleep: [{ cell: [-4.7, 3.5], pose: "sleep" }],
+    asleep: [{ cell: [-4.7, 3.1], pose: "sleep", face: 0, up: 1.15 }],
     meal: [{ cell: [5, -4], pose: "cook", face: 2.5 }],
     stroll: [
       { cell: [-4, 0], pose: "perch", face: CAMERA },
@@ -193,7 +193,7 @@ const CARAVAN: VillagePlace = {
     work: null,
     event: [{ cell: [-1, 3], pose: "stand", face: 0.2 }],
     training: [{ cell: [6, -1], pose: "lift", face: CAMERA }],
-    asleep: [{ cell: [-6.7, -2.5], pose: "sleep" }],
+    asleep: [{ cell: [-6.7, -2.5], pose: "sleep", face: Math.PI / 2, up: 2 }],
     meal: [{ cell: [3, -2], pose: "cook", face: Math.PI }],
     stroll: [
       { cell: [-3, -1], pose: "perch", face: CAMERA },

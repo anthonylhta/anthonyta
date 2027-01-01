@@ -167,6 +167,7 @@ export function createSky(p: SkyParts): SkyRig {
     STARS,
   );
   stars.frustumCulled = false;
+  stars.renderOrder = -6; // before the mountains, which stand over them
   {
     const toCamera = new THREE.Vector3(
       Math.SQRT1_2 * Math.cos(0.6),

@@ -11,13 +11,11 @@ import type { Walk } from "./walk";
 /** A tree that sheds: where it stands and how high its crown is, in voxels. */
 export type Tree = readonly [x: number, z: number, height: number];
 
-const LEAVES = ["#8fb65a", "#a9bd62", "#c9b45a"];
-const PETALS = ["#f0c4d4", "#e6b8c8", "#dca3ba"];
 /** Just clear of the ground. */
 const DOWN = 0.62;
 
 /** The same 0..1 for the same pair, every time. */
-const chance = (i: number, k: number) => {
+export const chance = (i: number, k: number) => {
   const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
@@ -28,6 +26,13 @@ const spun = (x: number, y: number, z: number, at: THREE.Vector3) =>
 const HERE = [0, 0, 0] as const;
 const WORLD = new THREE.Matrix4();
 
+/** What is coming off the trees this season. */
+export interface Falling {
+  count: number;
+  petals: readonly string[];
+  leaves: readonly string[];
+}
+
 /** Leaves off the bamboo and petals off the blossom tree, turn about. */
 export function shed(
   solid: Brush,
@@ -36,8 +41,9 @@ export function shed(
   walk: Walk,
   bamboo: readonly Tree[],
   blossom: Tree,
+  { count, petals, leaves }: Falling,
 ) {
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < count; i++) {
     const petal = i % 2 === 1;
     const [tx, tz, height] = petal ? blossom : bamboo[(i / 2) % bamboo.length];
     const turns = t / (9 + chance(i, 1) * 5) + chance(i, 2);
@@ -68,7 +74,12 @@ export function shed(
       0,
       new THREE.Vector3(x, y, z).multiplyScalar(V),
     );
-    solid.box(frame, HERE, [s, s * 0.35, s], (petal ? PETALS : LEAVES)[i % 3]);
+    solid.box(
+      frame,
+      HERE,
+      [s, s * 0.35, s],
+      (petal ? petals : leaves)[i % petals.length],
+    );
   }
 }
 
@@ -79,6 +90,7 @@ export function float(
   t: number,
   V: number,
   bed: (s: number) => number | null,
+  colour: string,
 ) {
   for (let i = 0; i < 5; i++) {
     const k = (t * 0.045 + i / 5) % 1;
@@ -92,7 +104,7 @@ export function float(
       spun(0, t * 0.7 + i, 0, at.multiplyScalar(V)),
       HERE,
       [size, size * 0.4, size],
-      PETALS[0],
+      colour,
     );
   }
 }

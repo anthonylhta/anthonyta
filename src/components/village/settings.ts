@@ -4,10 +4,11 @@
  */
 import * as THREE from "three";
 import type { PlaceRank } from "@/lib/villageplace";
+import type { Season } from "@/lib/villagesky";
 import { buildCamp } from "./caravan";
 import { addCity, addWagonLamps, lightWagon } from "./caravanlights";
 import { buildVillage } from "./guyue";
-import { addHearthLight, addLamps, addPeaks, moonlight } from "./guyuelights";
+import { addHearthLight, addLamps, moonlight } from "./guyuelights";
 import { addClan } from "./guyuelife";
 import { flicker } from "./horizon";
 import { buildHouse } from "./house";
@@ -47,6 +48,7 @@ export type AddLife = (o: {
   hour: number;
   night: number;
   rain: boolean;
+  season: Season;
 }) => void;
 
 /** A position in voxels. */
@@ -58,6 +60,8 @@ export interface Setting {
   /** The square's lamps light the walls round them, and its foliage and water
    *  move. */
   lamplit: boolean;
+  /** Mountains and cloud stand round it, and it turns with the year. */
+  mountains: boolean;
   lightSquare: (
     scene: THREE.Scene,
     lights: SquareLights,
@@ -83,11 +87,10 @@ export const SETTINGS: Record<PlaceRank, Setting> = {
     buildSquare: buildVillage,
     buildHouse,
     lamplit: true,
+    mountains: true,
     lightSquare: (scene, lights) => {
-      const peaks = addPeaks(scene, rng(9));
       const lamps = addLamps(scene);
-      return ({ camera, night, dark }) => {
-        peaks(camera, night);
+      return ({ night, dark }) => {
         moonlight(lights, night);
         lamps(night, dark);
       };
@@ -98,15 +101,16 @@ export const SETTINGS: Record<PlaceRank, Setting> = {
       return ({ night, t, dark }) => hearth(night, t, dark);
     },
     chimney: [9, 10.2, 1],
-    lamp: [-7, 4, 1],
-    stove: [6, 1.5, -4],
-    pot: [6, 3.6, -5.5],
+    lamp: [-6.4, 3, -1],
+    stove: [4.9, 1.5, -4],
+    pot: [4.15, 3.1, -5.8],
     view: { middle: [-0.3, 1.2, -0.3], tall: 17, wide: 12.6 },
   },
   2: {
     buildSquare: buildCamp,
     buildHouse: buildWagon,
     lamplit: false,
+    mountains: false,
     lightSquare: (scene, { middle }) => {
       middle.color.set("#ff9a55");
       middle.position.y = 1.7;
