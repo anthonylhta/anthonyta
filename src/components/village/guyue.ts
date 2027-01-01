@@ -444,13 +444,6 @@ export function buildVillage(essence: string): Kit {
     K.glow("lantern", x, 3, z, "#f5a524", null, 0.5);
   }
 
-  // --- clan folk ---
-  man(-3.6, 1.2, "#2a6fb0");
-  man(-3.4, 2.3, "#4f7a5c");
-  man(3.4, -2.2, "#8a5a7a");
-  man(6.3, 3.9, "#a8463a", true);
-  man(-3.6, 7.6, "#6a7a9a");
-  man(2, -7, "#c9b98f");
   // --- bamboo, a blossom tree, flowers ---
   const free = (x: number, z: number) =>
     is.has([x, z].join()) && K.has(x, 0, z) && !K.has(x, 1, z);

@@ -356,6 +356,14 @@ export function createVillageScene(
     sun,
     panes: village.glow.window,
   });
+  const live = setting.addLife?.({
+    group: village.group,
+    walk: squareWalk,
+    voxel: V,
+    essence: look.essence,
+    still: opts.reducedMotion,
+  });
+  let hour = 13;
   // house light: a dim room, window daylight, the stove and the lamp
   const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
   const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
@@ -858,6 +866,8 @@ export function createVillageScene(
     lightSquare(moment);
     lightHouse(moment);
     finish.frame(moment);
+    if (w === village)
+      live?.({ dt, t, hour, night: sky.night, rain: sky.raining });
     const g = w.glow;
     if (g.fall) {
       // the falls: a ripple running down each column
@@ -1072,7 +1082,10 @@ export function createVillageScene(
       lantern = s.lantern;
       steaming = s.steam;
     },
-    setSky: sky.set,
+    setSky(day, h, weather) {
+      hour = h;
+      sky.set(day, h, weather);
+    },
     setDoing: walker.setDoing,
     highlight(id) {
       touch();

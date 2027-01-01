@@ -8,9 +8,11 @@ import { buildCamp } from "./caravan";
 import { addCity, addWagonLamps, lightWagon } from "./caravanlights";
 import { buildVillage } from "./guyue";
 import { addHearthLight, addLamps, addPeaks, moonlight } from "./guyuelights";
+import { addClan } from "./guyuelife";
 import { flicker } from "./horizon";
 import { buildHouse } from "./house";
 import { rng, type Kit } from "./voxels";
+import type { Walk } from "./walk";
 import { buildWagon } from "./wagon";
 
 /** One frame's light: `dark` is nobody up at home. */
@@ -30,6 +32,23 @@ export interface SquareLights {
   panes?: THREE.InstancedMesh;
 }
 
+/** Whoever and whatever moves about a square besides the resident. */
+export type AddLife = (o: {
+  group: THREE.Group;
+  walk: Walk;
+  /** World units per voxel. */
+  voxel: number;
+  essence: string;
+  /** prefers-reduced-motion: everyone stands where the hour has them. */
+  still: boolean;
+}) => (m: {
+  dt: number;
+  t: number;
+  hour: number;
+  night: number;
+  rain: boolean;
+}) => void;
+
 /** A position in voxels. */
 type At = readonly [number, number, number];
 
@@ -43,6 +62,7 @@ export interface Setting {
     scene: THREE.Scene,
     lights: SquareLights,
   ) => (m: Moment) => void;
+  addLife?: AddLife;
   lightHouse: (
     scene: THREE.Scene,
     sun: THREE.DirectionalLight,
@@ -72,6 +92,7 @@ export const SETTINGS: Record<PlaceRank, Setting> = {
         lamps(night, dark);
       };
     },
+    addLife: addClan,
     lightHouse: (scene) => {
       const hearth = addHearthLight(scene);
       return ({ night, t, dark }) => hearth(night, t, dark);
