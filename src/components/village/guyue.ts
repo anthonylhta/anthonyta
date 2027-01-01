@@ -50,6 +50,18 @@ const waterShades = (essence: string) =>
     return `#${c.getHexString()}`;
   });
 
+/** The bamboo: where each clump stands, its canes, its height. */
+export const BAMBOO = [
+  [8, -11, 5, 7],
+  [11, -3, 4, 6],
+  [-3, -8, 3, 6],
+  [10, -10, 4, 6],
+] as const;
+/** The blossom tree, and the height its petals leave from. */
+export const BLOSSOM = [-10, 10, 5.5] as const;
+/** How far the stream wanders off the diagonal, `s` cells down it. */
+export const streamMiddle = (s: number) => Math.sin(s * 0.55) * 0.8;
+
 export function buildVillage(essence: string): Kit {
   const r = rng(3);
   const K = kit(r);
@@ -93,24 +105,12 @@ export function buildVillage(essence: string): Kit {
     if (v) v.c = r.pick(c);
   };
   const bit = smallPieces(K);
-  const man = (
-    x: number,
-    z: number,
-    c: string,
-    o: { k?: number; hat?: boolean } = {},
-  ) => {
-    const k = o.k ?? 1,
-      y = 1;
-    bit(x, y - 0.1, z, c, 0.8 * k);
-    bit(x, y - 0.1 + 0.65 * k, z, c, 0.66 * k);
-    bit(x, y - 0.1 + 1.25 * k, z, "#d9b896", 0.55 * k);
-    bit(
-      x,
-      y - 0.1 + 1.58 * k,
-      z,
-      o.hat ? "#b79a5a" : "#1d1815",
-      (o.hat ? 0.72 : 0.5) * k,
-    );
+  /** Someone who keeps his seat, the table hiding his legs. */
+  const man = (x: number, z: number, c: string, hat = false) => {
+    bit(x, 0.9, z, c, 0.8);
+    bit(x, 1.55, z, c, 0.66);
+    bit(x, 2.15, z, "#d9b896", 0.55);
+    bit(x, 2.48, z, hat ? "#b79a5a" : "#1d1815", hat ? 0.72 : 0.5);
   };
 
   // --- paths ---
@@ -128,7 +128,7 @@ export function buildVillage(essence: string): Kit {
   for (let z = -3; z <= 1; z++) floor(-6, z, G.path);
 
   // --- the cliff in the back corner, and the water ---
-  const mid = (s: number) => Math.sin(s * 0.55) * 0.8; // the stream wanders
+  const mid = streamMiddle;
   for (let x = -H; x <= -4; x++)
     for (let z = -H; z <= -4; z++) {
       const s = x + z,
@@ -233,6 +233,27 @@ export function buildVillage(essence: string): Kit {
           bit(5 + s * 0.85 + q, y, 5 + s * 0.85 - q, G.post, 0.22);
     }
 
+  /** A lit pane with a lattice over it, in place of a wall block. */
+  const pane = (x: number, y: number, z: number, t: string, s: number) => {
+    K.del(x, y, z);
+    K.glow("window", x, y, z, "#f0c27a", t, s);
+    for (const front of [true, false]) {
+      if (front ? K.has(x, y, z + 1) : K.has(x + 1, y, z)) continue;
+      for (let k = -2; k <= 2; k++)
+        for (const [a, b] of [
+          [k * 0.2, 0],
+          [0, k * 0.2],
+        ])
+          bit(
+            x + (front ? a : 0.5),
+            y + b,
+            z + (front ? 0.5 : a),
+            "#4a3722",
+            0.17,
+          );
+    }
+  };
+
   // --- stilted bamboo houses ---
   const stilt = (
     t: string,
@@ -284,13 +305,10 @@ export function buildVillage(essence: string): Kit {
         for (const q of [-0.3, 0, 0.3])
           bit(o.door + q, 2.9 - i * 0.55, z1 + 1.7 + i * 0.3, "#9a7c4e", 0.34);
     }
-    for (const x of o.wz ?? []) {
-      K.del(x, f + h - 1, z1);
-      K.glow("window", x, f + h - 1, z1, "#f0c27a", t, 0.95);
-    }
-    for (const z of o.wx ?? []) {
-      K.del(x1, f + h - 1, z);
-      K.glow("window", x1, f + h - 1, z, "#f0c27a", t, 0.95);
+    // two panes high: the eaves hide the upper one from above
+    for (const y of [f + h - 1, f + h - 2]) {
+      for (const x of o.wz ?? []) pane(x, y, z1, t, 0.95);
+      for (const z of o.wx ?? []) pane(x1, y, z, t, 0.95);
     }
   };
   stilt("house", 7, 0, 10, 3, { door: 8, wz: [10], wx: [1, 2] });
@@ -333,10 +351,8 @@ export function buildVillage(essence: string): Kit {
     [1, 6, -9],
     [0, 6, -8],
     [1, 3, -9],
-  ]) {
-    K.del(x, y, z);
-    K.glow("window", x, y, z, "#f0c27a", lib, 0.9);
-  }
+  ])
+    pane(x, y, z, lib, 0.9);
 
   // mahjong — a table under an open thatch roof
   const mj = "parlour";
@@ -354,7 +370,7 @@ export function buildVillage(essence: string): Kit {
     K.glow("paper", x, 1.62, z, "#efe8e0", mj, 0.34);
   K.glow("lantern", -7, 3.2, 4, "#e0553f", mj, 0.5);
   man(-8, 1.6, "#7f3428");
-  man(-9.4, 3.1, "#8a7656", { hat: true });
+  man(-9.4, 3.1, "#8a7656", true);
   // the mind shrine — a cleft in the rock, left of the falls
   const sh = "shrine";
   K.box(-11, 1, -6, -9, 1, -4, G.rock, sh);
@@ -430,24 +446,35 @@ export function buildVillage(essence: string): Kit {
 
   // --- clan folk ---
   man(-3.6, 1.2, "#2a6fb0");
-  man(-3.4, 2.3, "#4f7a5c", { k: 0.72 });
+  man(-3.4, 2.3, "#4f7a5c");
   man(3.4, -2.2, "#8a5a7a");
-  man(6.3, 3.9, "#a8463a", { hat: true });
+  man(6.3, 3.9, "#a8463a", true);
   man(-3.6, 7.6, "#6a7a9a");
   man(2, -7, "#c9b98f");
   // --- bamboo, a blossom tree, flowers ---
   const free = (x: number, z: number) =>
     is.has([x, z].join()) && K.has(x, 0, z) && !K.has(x, 1, z);
+  const reed = (x: number, y: number, z: number, c: string, s: number) =>
+    K.glows.push({
+      kind: "flower",
+      x,
+      y,
+      z,
+      c,
+      t: null,
+      s,
+      sway: Math.min(1.6, (y / 7) ** 2),
+    });
   const grove = (cx: number, cz: number, c: number, h: number) => {
     for (let i = 0; i < c; i++) {
       const x = cx + Math.floor(r.next() * 3) - 1,
         z = cz + Math.floor(r.next() * 3) - 1;
       if (!free(x, z)) continue;
       const top = h + Math.floor(r.next() * 3);
-      for (let y = 0.7; y < top; y += 0.5) bit(x, y, z, r.pick(G.stalk), 0.36);
+      for (let y = 0.7; y < top; y += 0.5) reed(x, y, z, r.pick(G.stalk), 0.36);
       for (let y = top - 3; y <= top + 0.6; y += 0.5)
         for (let q = 0; q < 3; q++)
-          bit(
+          reed(
             x + (r.next() - 0.5) * 2,
             y,
             z + (r.next() - 0.5) * 2,
@@ -456,19 +483,16 @@ export function buildVillage(essence: string): Kit {
           );
     }
   };
-  grove(8, -11, 5, 7);
-  grove(11, -3, 4, 6);
-  grove(-3, -8, 3, 6);
-  grove(10, -10, 4, 6);
+  for (const [x, z, canes, h] of BAMBOO) grove(x, z, canes, h);
   {
-    const x = -10,
-      z = 10;
+    const [x, z] = BLOSSOM;
+    const PETALS = ["#e6b8c8", "#dcc9d4", "#d39ab2"];
     K.box(x, 1, z, x, 3, z, "#4b3b2a");
     for (let a = -2; a <= 2; a++)
       for (let c = -2; c <= 2; c++)
         for (let y = 0; y <= 2; y++)
           if (Math.abs(a) + Math.abs(c) + y < 4 && r.next() < 0.86)
-            K.put(x + a, 4 + y, z + c, ["#e6b8c8", "#dcc9d4", "#d39ab2"]);
+            K.put(x + a, 4 + y, z + c, PETALS, null, true);
   }
   for (let i = 0; i < 95; i++) {
     const x = -12 + Math.floor(r.next() * 24),

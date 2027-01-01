@@ -36,6 +36,7 @@ import {
   type FineVox,
 } from "./shrine";
 import { VILLAGE_AT, placeRank } from "@/lib/villageplace";
+import { createFinish } from "./finish";
 import { SETTINGS } from "./settings";
 import { createSky } from "./skyrig";
 import { kit, rng, type Glow, type Kit, type Vox } from "./voxels";
@@ -216,6 +217,8 @@ export function createVillageScene(
     };
   };
 
+  const finish = createFinish(V, look.essence);
+
   /** Turn a kit into instanced meshes: only voxels with an open face are drawn.
    *  `fine` (the shrine's statues and tablets) arrive already culled, at their
    *  own size, and become one more solid mesh. */
@@ -279,6 +282,13 @@ export function createVillageScene(
   const houseKit = setting.buildHouse(look.essence);
   realise(village, villageKit);
   realise(house, houseKit);
+  // the shrine keeps its flat calm light
+  finish.shade(village.pickables[0], villageKit, setting.lamplit);
+  finish.shade(house.pickables[0], houseKit, false);
+  if (setting.lamplit) {
+    if (village.glow.flower) finish.sway(village.glow.flower);
+    if (village.glow.pool) finish.water(village.glow.pool, villageKit);
+  }
   const squareWalk = squareGround(villageKit, place.squareArea);
   const houseWalk = houseGround(houseKit, place.houseArea);
   // the shrine: still and calm — a cool light from above, no markers, no names
@@ -340,7 +350,12 @@ export function createVillageScene(
   const poolLight = new THREE.PointLight(look.essence, 10, 13, 1.6);
   poolLight.position.set(0, 1.4, 0);
   village.scene.add(hemi, sun, poolLight);
-  const lightSquare = setting.lightSquare(village.scene, poolLight);
+  const lightSquare = setting.lightSquare(village.scene, {
+    middle: poolLight,
+    hemi,
+    sun,
+    panes: village.glow.window,
+  });
   // house light: a dim room, window daylight, the stove and the lamp
   const hHemi = new THREE.HemisphereLight("#f3e6cc", "#221c14", 1.0);
   const hSun = new THREE.DirectionalLight("#cfe0f0", 1.1);
@@ -817,8 +832,6 @@ export function createVillageScene(
   // --- the loop ---
   const clock = new THREE.Clock();
   let t = 0;
-  const base = new THREE.Color(look.essence);
-  const light = base.clone().lerp(new THREE.Color("#ffffff"), 0.35);
   const tick = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
     t += opts.reducedMotion ? 0 : dt;
@@ -844,6 +857,7 @@ export function createVillageScene(
     const moment = { camera, night: sky.night, t, dark: !!homeDark };
     lightSquare(moment);
     lightHouse(moment);
+    finish.frame(moment);
     const g = w.glow;
     if (g.fall) {
       // the falls: a ripple running down each column
@@ -860,18 +874,6 @@ export function createVillageScene(
         ),
       );
       if (g.fall.instanceColor) g.fall.instanceColor.needsUpdate = true;
-    }
-    if (g.pool) {
-      const list = g.pool.userData.list as Vox[];
-      list.forEach((v, i) =>
-        g.pool.setColorAt(
-          i,
-          tmpC
-            .copy(base)
-            .lerp(light, 0.5 + 0.5 * Math.sin(t * 1.6 + v.x * 0.9 + v.z * 0.7)),
-        ),
-      );
-      if (g.pool.instanceColor) g.pool.instanceColor.needsUpdate = true;
     }
     if (g.array)
       (g.array.material as THREE.MeshBasicMaterial).color.setScalar(
@@ -1097,6 +1099,7 @@ export function createVillageScene(
         });
       walker.dispose();
       sky.dispose();
+      finish.dispose();
       left.wall.tex.dispose();
       right.wall.tex.dispose();
       composer.dispose();
