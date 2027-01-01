@@ -11,10 +11,14 @@ export interface Vox {
   c: string;
   t: string | null;
   s?: number;
+  /** Blossom and the like: its edges never catch the light. */
+  soft?: boolean;
 }
 export interface Glow extends Vox {
   kind: string;
   s: number;
+  /** How far the wind moves it: 0 at the root. */
+  sway?: number;
 }
 export type Colour =
   | string
@@ -43,7 +47,8 @@ export function kit(r: Rng) {
     z: number,
     c: Colour,
     t: string | null = null,
-  ) => vox.set(key(x, y, z), { x, y, z, c: colour(c, x, y, z), t });
+    soft = false,
+  ) => vox.set(key(x, y, z), { x, y, z, c: colour(c, x, y, z), t, soft });
   const box = (
     x0: number,
     y0: number,

@@ -420,7 +420,7 @@ export function buildCamp(): Kit {
             r.next() < 0.86 &&
             !K.has(x + a, 4 + y, z + c)
           )
-            K.put(x + a, 4 + y, z + c, G.maple);
+            K.put(x + a, 4 + y, z + c, G.maple, null, true);
   };
   maple(4, -10);
   maple(3, 18);

@@ -7,10 +7,12 @@ import type { PlaceRank } from "@/lib/villageplace";
 import { buildCamp } from "./caravan";
 import { addCity, addWagonLamps, lightWagon } from "./caravanlights";
 import { buildVillage } from "./guyue";
-import { addHearthLight, addLamps, addPeaks } from "./guyuelights";
+import { addHearthLight, addLamps, addPeaks, moonlight } from "./guyuelights";
+import { addClan } from "./guyuelife";
 import { flicker } from "./horizon";
 import { buildHouse } from "./house";
 import { rng, type Kit } from "./voxels";
+import type { Walk } from "./walk";
 import { buildWagon } from "./wagon";
 
 /** One frame's light: `dark` is nobody up at home. */
@@ -21,17 +23,46 @@ export interface Moment {
   dark: boolean;
 }
 
+/** The square's own lights, already at the hour; `middle` is over the pool or the
+ *  fire, `panes` the lit windows. */
+export interface SquareLights {
+  middle: THREE.PointLight;
+  hemi: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
+  panes?: THREE.InstancedMesh;
+}
+
+/** Whoever and whatever moves about a square besides the resident. */
+export type AddLife = (o: {
+  group: THREE.Group;
+  walk: Walk;
+  /** World units per voxel. */
+  voxel: number;
+  essence: string;
+  /** prefers-reduced-motion: everyone stands where the hour has them. */
+  still: boolean;
+}) => (m: {
+  dt: number;
+  t: number;
+  hour: number;
+  night: number;
+  rain: boolean;
+}) => void;
+
 /** A position in voxels. */
 type At = readonly [number, number, number];
 
 export interface Setting {
   buildSquare: (essence: string) => Kit;
   buildHouse: (essence: string) => Kit;
-  /** Light the square; `middle` is the light over the pool or the fire. */
+  /** The square's lamps light the walls round them, and its foliage and water
+   *  move. */
+  lamplit: boolean;
   lightSquare: (
     scene: THREE.Scene,
-    middle: THREE.PointLight,
+    lights: SquareLights,
   ) => (m: Moment) => void;
+  addLife?: AddLife;
   lightHouse: (
     scene: THREE.Scene,
     sun: THREE.DirectionalLight,
@@ -51,14 +82,17 @@ export const SETTINGS: Record<PlaceRank, Setting> = {
   1: {
     buildSquare: buildVillage,
     buildHouse,
-    lightSquare: (scene) => {
+    lamplit: true,
+    lightSquare: (scene, lights) => {
       const peaks = addPeaks(scene, rng(9));
       const lamps = addLamps(scene);
       return ({ camera, night, dark }) => {
         peaks(camera, night);
+        moonlight(lights, night);
         lamps(night, dark);
       };
     },
+    addLife: addClan,
     lightHouse: (scene) => {
       const hearth = addHearthLight(scene);
       return ({ night, t, dark }) => hearth(night, t, dark);
@@ -72,7 +106,8 @@ export const SETTINGS: Record<PlaceRank, Setting> = {
   2: {
     buildSquare: buildCamp,
     buildHouse: buildWagon,
-    lightSquare: (scene, middle) => {
+    lamplit: false,
+    lightSquare: (scene, { middle }) => {
       middle.color.set("#ff9a55");
       middle.position.y = 1.7;
       const city = addCity(scene, rng(9), { right: 15, up: -0.4 });

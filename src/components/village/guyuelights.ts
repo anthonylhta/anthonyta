@@ -1,12 +1,37 @@
 /**
- * The light round Gu Yue Village: the lamps by the houses, the hearth inside, and
- * the mountains on the horizon. Each returns the function that moves it each frame.
+ * The light round Gu Yue Village: the moon, the lamps by the houses, the hearth
+ * inside, and the mountains on the horizon. Each returns the function that moves it each frame.
  */
 import * as THREE from "three";
 import { addHorizon, flicker, warmLight, type Horizon } from "./horizon";
+import type { SquareLights } from "./settings";
 import type { Rng } from "./voxels";
 
-/** Warm lamps by the houses after dark. */
+const SLATE = new THREE.Color("#7f9bd6");
+/** The moon stands to one side, so the roofs and the two walls come apart. */
+const MOON_AT = new THREE.Vector3(18, 21, 5);
+
+/** Night over the village, on top of the sky's own light: brighter and bluer from
+ *  one side, the panes warm, and the pool no longer washing everything green. */
+export const moonlight = (
+  { hemi, sun, middle, panes }: SquareLights,
+  night: number,
+) => {
+  hemi.intensity *= 1 + night * 0.55;
+  hemi.color.lerp(SLATE, night * 0.5);
+  sun.intensity *= 1 + night * 1.1;
+  sun.position.lerp(MOON_AT, night * 0.85);
+  middle.intensity *= 0.6 - night * 0.3;
+  if (panes)
+    (panes.material as THREE.MeshBasicMaterial).color.setRGB(
+      0.62 + night * 0.6,
+      0.58 + night * 0.42,
+      0.5 + night * 0.2,
+    );
+};
+
+/** Warm lamps by the houses after dark. The walls carry the lamps' light already
+ *  (`./finish`); these are for whoever walks past. */
 export function addLamps(scene: THREE.Scene) {
   const lamps = [
     [6.6, 4.6, 5.4, 9],
@@ -24,7 +49,8 @@ export function addLamps(scene: THREE.Scene) {
   /** `dark`: nobody is up at home, so the house's own lamp (the first) is out. */
   return (night: number, dark: boolean) =>
     lamps.forEach((p, i) => {
-      p.intensity = i === 0 && dark ? 0 : p.userData.k * night * 0.9;
+      p.intensity =
+        i === 0 && dark ? 0 : p.userData.k * night * (0.9 - night * 0.54);
     });
 }
 /** The mountain's other peaks, and the two rival villages' lights. */
