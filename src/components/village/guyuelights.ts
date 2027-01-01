@@ -55,11 +55,15 @@ export function addLamps(scene: THREE.Scene) {
 
 /** The hearth and the hanging lanterns inside the house. */
 export function addHearthLight(scene: THREE.Scene) {
-  const hearth = warmLight(scene, [0, 2.6, -0.4], "#ff9a55", 9);
-  const near = warmLight(scene, [-1, 5, 4], "#ffb45e", 6);
-  const far = warmLight(scene, [-1, 5.4, -4], "#ffb45e", 6);
+  const hearth = warmLight(scene, [0, 2.9, -0.4], "#ffc08a", 11);
+  const near = warmLight(scene, [-4.4, 5.6, 2.9], "#ffc98e", 7);
+  const far = warmLight(scene, [-3.2, 5.8, -4.6], "#ffc98e", 7);
+  // a little more air than the sky alone gives, so the colours come apart
+  const air = new THREE.HemisphereLight("#f3e6cc", "#221c14");
+  scene.add(air);
   return (night: number, t: number, dark: boolean) => {
+    air.intensity = 0.15 + night * 0.15;
     hearth.intensity = (4 + night * 7) * flicker(t) * (dark ? 0.45 : 1);
-    near.intensity = far.intensity = (1 + night * 3) * (dark ? 0.25 : 1);
+    near.intensity = far.intensity = (0.7 + night * 1.7) * (dark ? 0.25 : 1);
   };
 }

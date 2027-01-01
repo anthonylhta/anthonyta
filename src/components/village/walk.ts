@@ -6,11 +6,14 @@
  */
 import type { Cell } from "@/lib/villagelife";
 import type { Area } from "@/lib/villageplace";
+import { cellsInTheWay, type Piece } from "./pieces";
 
 export interface Ground {
   has: (x: number, y: number, z: number) => boolean;
   get: (x: number, y: number, z: number) => { t: string | null } | undefined;
   glows: readonly { kind: string; x: number; z: number }[];
+  /** Things finer than a voxel, in the way all the same. */
+  pieces: readonly Piece[];
 }
 
 export interface Walk {
@@ -32,8 +35,10 @@ function makeWalk(K: Ground, bounds: Area, steps: boolean): Walk {
   const inlaid = new Set(
     K.glows.filter((g) => g.kind === "array").map((g) => key(g.x, g.z)),
   );
+  const taken = cellsInTheWay(K.pieces);
   for (let x = bounds.x[0]; x <= bounds.x[1]; x++)
     for (let z = bounds.z[0]; z <= bounds.z[1]; z++) {
+      if (taken.has(key(x, z))) continue;
       const low = K.get(x, 1, z);
       if (low && !(steps && STEPS.has(low.t ?? ""))) continue;
       if (!low && !K.has(x, 0, z) && !inlaid.has(key(x, z))) continue;

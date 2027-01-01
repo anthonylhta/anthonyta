@@ -38,6 +38,7 @@ import {
 import { VILLAGE_AT, placeRank } from "@/lib/villageplace";
 import { createFinish } from "./finish";
 import { createMountains } from "./mountains";
+import { pieceMesh } from "./piecemesh";
 import { YEAR, createSeasons } from "./seasons";
 import { SETTINGS } from "./settings";
 import { createSky } from "./skyrig";
@@ -130,6 +131,8 @@ interface World {
   markers: Marker[];
 }
 
+/** The corner of a room built of pieces, and its eaves. */
+const ROOM = { left: -7.5 * V, back: -6.5 * V, eaves: 8.4 * V };
 /** Under a house's floor, where its bit of ground is out in the weather. */
 const GROUND_BELOW = -3 * V;
 const WALL_H = 18; // voxels
@@ -275,6 +278,13 @@ export function createVillageScene(
     K.vox.forEach((v) => grow(v.t, v.x, v.y, v.z));
     K.glows.forEach((g) => grow(g.t, g.x, g.y, g.z, g.s));
     fine.forEach((v) => grow(v.t, v.x, v.y, v.z, v.s));
+    if (!K.pieces.length) return;
+    const mesh = pieceMesh(K.pieces, V, ROOM, finish.snow);
+    world.group.add(mesh);
+    world.pickables.push(mesh);
+    for (const p of K.pieces)
+      for (const s of [-0.5, 0.5])
+        grow(p.t, p.x + p.w * s, p.y + p.h * s, p.z + p.d * s, 0);
   };
 
   const village = makeWorld(place.square, new THREE.Vector3(0, 1.2, 0));

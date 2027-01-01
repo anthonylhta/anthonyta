@@ -101,9 +101,9 @@ export const SETTINGS: Record<PlaceRank, Setting> = {
       return ({ night, t, dark }) => hearth(night, t, dark);
     },
     chimney: [9, 10.2, 1],
-    lamp: [-7, 4, 1],
-    stove: [6, 1.5, -4],
-    pot: [6, 3.6, -5.5],
+    lamp: [-6.4, 3, -1],
+    stove: [4.9, 1.5, -4],
+    pot: [4.15, 3.1, -5.8],
     view: { middle: [-0.3, 1.2, -0.3], tall: 17, wide: 12.6 },
   },
   2: {
