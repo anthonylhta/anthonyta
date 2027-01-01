@@ -15,13 +15,29 @@ export interface FinishMoment {
   night: number;
   /** Nobody is up at home: its lamps are out. */
   dark: boolean;
+  /** 1 when snow lies. */
+  snow: number;
+}
+
+/** Whether snow lies (0 or 1), and its colour. */
+export interface SnowUniforms {
+  uSnow: { value: number };
+  uWhite: { value: THREE.Color };
 }
 
 export interface Finish {
-  /** Shade a place's solid cubes; `lit` has its lamps light them too. */
-  shade: (cubes: THREE.InstancedMesh, K: Kit, lit: boolean) => void;
+  /** Shade a place's solid cubes; `lit` has its lamps light them too. Snow lies
+   *  on open tops up to `snowTo` (world units): a room has none on its floor. */
+  shade: (
+    cubes: THREE.InstancedMesh,
+    K: Kit,
+    lit: boolean,
+    snowTo?: number,
+  ) => void;
   /** Let the pieces that carry a `sway` move in the wind. */
   sway: (pieces: THREE.InstancedMesh) => void;
+  /** For the materials this doesn't patch itself. */
+  snow: SnowUniforms;
   water: (pool: THREE.InstancedMesh, K: Kit) => void;
   frame: (m: FinishMoment) => void;
   dispose: () => void;
@@ -50,11 +66,15 @@ const MOON_EDGE = new THREE.Color("#8fb2ff");
 const SUN_EDGE = new THREE.Color("#ffe2b0");
 
 /** Put `code` in place of (or around) a shader chunk, and say so if three moved it. */
-const patch = (source: string, chunk: string, code: string) => {
+export const patch = (source: string, chunk: string, code: string) => {
   if (!source.includes(chunk)) throw new Error(`no ${chunk} in the shader`);
   return source.replace(chunk, () => code);
 };
 const COMMON = "#include <common>";
+const COLOUR = "#include <color_fragment>";
+/** Snow before the light falls on it: bluer by day, or a warm sun turns it to sand. */
+const SNOW_DAY = new THREE.Color(0.58, 0.77, 1.12);
+const SNOW_NIGHT = new THREE.Color(0.6, 0.67, 0.77);
 
 export function createFinish(voxel: number, essence: string): Finish {
   const time = { value: 0 };
@@ -63,6 +83,10 @@ export function createFinish(voxel: number, essence: string): Finish {
   const lamplight = { value: 0 };
   const homelight = { value: 0 };
   const moonlight = { value: 0 };
+  const snow: SnowUniforms = {
+    uSnow: { value: 0 },
+    uWhite: { value: SNOW_DAY.clone() },
+  };
   const edge = { value: new THREE.Color() };
   const tables: THREE.DataTexture[] = [];
 
@@ -85,7 +109,8 @@ export function createFinish(voxel: number, essence: string): Finish {
     });
 
   return {
-    shade(cubes, K, lit) {
+    snow,
+    shade(cubes, K, lit, snowTo = Infinity) {
       const list = cubes.userData.list as Vox[];
       const baked = bake(
         list,
@@ -107,6 +132,8 @@ export function createFinish(voxel: number, essence: string): Finish {
       (cubes.material as THREE.Material).onBeforeCompile = (s) => {
         Object.assign(s.uniforms, {
           uTable: { value: table },
+          ...snow,
+          uSnowTo: { value: Math.min(snowTo, 1e6) },
           uLamps: lamplight,
           uHome: homelight,
           uEdge: edge,
@@ -119,22 +146,43 @@ export function createFinish(voxel: number, essence: string): Finish {
             COMMON,
             `${COMMON}
 flat varying int vCell;
+flat varying int vSide;
 varying vec2 vFace;
 varying float vTall;`,
           ),
           "#include <begin_vertex>",
           `#include <begin_vertex>
 int side = gl_VertexID / 4;
+vSide = side;
 vCell = side % 2 == 1 ? -1 : gl_InstanceID * ${CELLS} + side * 2;
 vFace = uv;
 vTall = instanceMatrix[3].y;`,
         );
+        // snow lies on the tops with open air over them, and hangs a little over
+        // the edges below (the third face is +y)
         s.fragmentShader = patch(
           patch(
-            s.fragmentShader,
+            patch(
+              s.fragmentShader,
+              COLOUR,
+              `${COLOUR}
+if (uSnow > 0.0 && vCell >= 0 && vTall < uSnowTo) {
+  float air = across(vCell).a;
+  vec2 grain = floor(vFace * 6.0);
+  float fleck = fract(sin(dot(grain + float(vCell), vec2(12.9, 78.2))) * 43758.5);
+  float drip = fract(sin((grain.x + float(vCell)) * 12.9) * 43758.5);
+  float cover = vSide == 2
+    ? step(0.42 + fleck * 0.34, air)
+    : step(0.5, cell(vCell + ${CELLS / 2 + 3}).a) * step(0.86 - drip * 0.16, vFace.y) * step(0.35, air) * step(-2.0, vTall);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uWhite, cover * uSnow);
+}`,
+            ),
             COMMON,
             `${COMMON}
 flat varying int vCell;
+flat varying int vSide;
+uniform float uSnow, uSnowTo;
+uniform vec3 uWhite;
 varying vec2 vFace;
 varying float vTall;
 uniform highp sampler2D uTable;
@@ -177,17 +225,23 @@ if (vCell >= 0) {
         ),
       );
       (pieces.material as THREE.Material).onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, { uTime: time, uMoon: moonlight });
+        Object.assign(s.uniforms, {
+          uTime: time,
+          uMoon: moonlight,
+          ...snow,
+        });
         s.vertexShader = patch(
           patch(
             s.vertexShader,
             COMMON,
             `${COMMON}
 attribute float aSway;
-uniform float uTime;`,
+uniform float uTime;
+varying float vCap;`,
           ),
           "#include <project_vertex>",
-          `vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
+          `vCap = step(0.5, normal.y) * step(0.3, length(instanceMatrix[0].xyz));
+vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
 vec3 root = instanceMatrix[3].xyz;
 float gust = 0.55 + 0.45 * sin(uTime * 0.37 + root.x * 0.25);
 vec2 push = vec2(sin(uTime * 1.5 + root.x * 0.7 + root.z * 0.4), cos(uTime * 1.15 + root.z * 0.8)) * 0.16 + vec2(0.1, -0.06);
@@ -196,7 +250,19 @@ mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`,
         );
         s.fragmentShader = patch(
-          patch(s.fragmentShader, COMMON, `${COMMON}\nuniform float uMoon;`),
+          patch(
+            patch(
+              s.fragmentShader,
+              COLOUR,
+              `${COLOUR}
+diffuseColor.rgb = mix(diffuseColor.rgb, uWhite, vCap * uSnow);`,
+            ),
+            COMMON,
+            `${COMMON}
+uniform float uMoon, uSnow;
+uniform vec3 uWhite;
+varying float vCap;`,
+          ),
           "#include <opaque_fragment>",
           `outgoingLight += diffuseColor.rgb * uMoon;
 #include <opaque_fragment>`,
@@ -262,6 +328,8 @@ outgoingLight = min(water + min(warm, vec3(0.5, 0.32, 0.12)), vec3(0.9));
     frame(m) {
       time.value = m.t;
       night.value = m.night;
+      snow.uSnow.value = m.snow;
+      snow.uWhite.value.lerpColors(SNOW_DAY, SNOW_NIGHT, m.night);
       m.camera.getWorldDirection(view.value);
       const lit = Math.max(0, (m.night - 0.12) / 0.88);
       lamplight.value = lit * 2.6 * (1 + Math.sin(m.t * 2.3) * 0.03);

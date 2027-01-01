@@ -25,6 +25,16 @@ export const G = {
   leaf: ["#4f8a44", "#66a050", "#3f7a3c"],
 };
 
+/** The blossom tree, and the small flowers in the grass. */
+export const BLOSSOM_SHADES = ["#e6b8c8", "#dcc9d4", "#d39ab2"];
+export const TUFT_SHADES = [
+  "#e8e2d4",
+  "#e6b8c8",
+  "#f0b64a",
+  "#b7dcb4",
+  "#6f9a4a",
+];
+
 /** Bamboo walls: canes of two shades, side by side. */
 const cane = (x: number, _y: number, z: number) =>
   (x + z) % 2 ? "#b9a25e" : "#a08a4a";
@@ -479,13 +489,12 @@ export function buildVillage(essence: string): Kit {
   for (const [x, z, canes, h] of BAMBOO) grove(x, z, canes, h);
   {
     const [x, z] = BLOSSOM;
-    const PETALS = ["#e6b8c8", "#dcc9d4", "#d39ab2"];
     K.box(x, 1, z, x, 3, z, "#4b3b2a");
     for (let a = -2; a <= 2; a++)
       for (let c = -2; c <= 2; c++)
         for (let y = 0; y <= 2; y++)
           if (Math.abs(a) + Math.abs(c) + y < 4 && r.next() < 0.86)
-            K.put(x + a, 4 + y, z + c, PETALS, null, true);
+            K.put(x + a, 4 + y, z + c, BLOSSOM_SHADES, null, true);
   }
   for (let i = 0; i < 95; i++) {
     const x = -12 + Math.floor(r.next() * 24),
@@ -496,7 +505,7 @@ export function buildVillage(essence: string): Kit {
         x + r.next() - 0.5,
         0.58,
         z + r.next() - 0.5,
-        r.pick(["#e8e2d4", "#e6b8c8", "#f0b64a", "#b7dcb4", "#6f9a4a"]),
+        r.pick(TUFT_SHADES),
         0.26,
       );
   }

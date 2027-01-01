@@ -7,6 +7,7 @@ import type { Cell } from "@/lib/villagelife";
 import { createBrush } from "./brush";
 import { fireflies, float, flock, shed, type Tree } from "./drift";
 import { BAMBOO, BLOSSOM, streamMiddle } from "./guyue";
+import { YEAR } from "./seasons";
 import type { AddLife } from "./settings";
 import { draw, isAbout, place, step, type Villager } from "./villagers";
 
@@ -127,7 +128,7 @@ const JUMP_H = 0.4;
 export const addClan: AddLife = ({ group, walk, voxel, essence, still }) => {
   const solid = createBrush(
     group,
-    280,
+    340,
     new THREE.MeshStandardMaterial({ roughness: 0.9 }),
   );
   const glow = createBrush(group, 40, new THREE.MeshBasicMaterial(), 1.8);
@@ -139,7 +140,7 @@ export const addClan: AddLife = ({ group, walk, voxel, essence, still }) => {
   });
   let folk: ReturnType<typeof place>[] = [];
   let last = NaN;
-  return ({ dt, t, hour, night, rain }) => {
+  return ({ dt, t, hour, night, rain, season }) => {
     const out = (who: Villager) => isAbout(who, hour) && (!rain || !!who.hardy);
     const moved = Math.abs(hour - last);
     if (!(Math.min(moved, 24 - moved) < JUMP_H))
@@ -153,8 +154,9 @@ export const addClan: AddLife = ({ group, walk, voxel, essence, still }) => {
       draw(g, { t, night, rain, voxel, essence }, solid, glow, lights[i]);
     });
     if (!still) {
-      shed(solid, t, voxel, walk, TREES, BLOSSOM);
-      float(solid, t, voxel, bed);
+      const { falling } = YEAR[season];
+      shed(solid, t, voxel, walk, TREES, BLOSSOM, falling);
+      float(solid, t, voxel, bed, falling.petals[0]);
       if (!rain) flock(solid, t, voxel, hour);
     }
     if (night > 0.5 && !rain) fireflies(glow, t, voxel, HAUNTS);
